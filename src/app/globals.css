@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0c0a1d;
+  --foreground: #f1f5f9;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+/* Petits styles réutilisés partout */
+@layer components {
+  .champ {
+    @apply w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-base outline-none focus:border-violet-400;
+  }
+  .bouton-principal {
+    @apply rounded-xl bg-violet-500 px-4 py-3 text-base font-semibold text-white active:bg-violet-600 disabled:opacity-60;
+  }
+  .bouton-secondaire {
+    @apply rounded-xl border border-slate-700 px-4 py-3 text-base text-slate-200 active:bg-slate-800 disabled:opacity-60;
+  }
 }
