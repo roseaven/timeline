@@ -31,9 +31,13 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Tri : année, puis mois, puis jour (une date moins précise passe avant les plus précises de la même période), sans date à la fin.
 - Histoire inventée : **glisser-déposer** avec la poignée ⠿ (@dnd-kit ; sur téléphone : appui court puis glisser). Un seul enregistrement : la position devient le milieu entre les deux nouveaux voisins. Pas de glisser en histoire vraie (la date décide).
 
+## v0.3 (2026-12-19) : appli installable (PWA)
+- Manifeste `src/app/manifest.ts` + icônes dans `public/` (192, 512, maskable, apple-touch-icon) et `src/app/icon.png` (onglet). Dessin dans `scripts/generer-icones.mjs` (sharp) : relancer `node scripts/generer-icones.mjs` si on change le dessin.
+- iPhone : Safari → Partager → « Sur l'écran d'accueil ». Bande opaque derrière la barre d'état (layout).
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Images sur les événements (Supabase Storage).
 - Partage d'une timeline (lien public en lecture, ou collaboration).
-- Appli installable sur l'écran d'accueil (icônes PWA), puis appli mobile native si besoin.
+- Appli mobile native si besoin un jour.
 - Export (image / PDF).
