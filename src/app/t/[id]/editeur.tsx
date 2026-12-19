@@ -5,11 +5,35 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { COULEURS, couleur, type Couleur } from "@/lib/couleurs";
-import { dateAffichee, trier } from "@/lib/dates";
-import type { Evenement, Timeline, TypeTimeline } from "@/lib/types";
-
-const CHAMPS_EVENEMENT =
-  "id, timeline_id, title, description, event_date, date_label, position, color, created_at";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  MOIS,
+  dateAffichee,
+  depuisSaisie,
+  texteDate,
+  trier,
+  versSaisie,
+  type ColonnesDate,
+  type SaisieDate,
+} from "@/lib/dates";
+import { CHAMPS_EVENEMENT, type Evenement, type Precision, type Timeline, type TypeTimeline } from "@/lib/types";
 
 // Ce qui est ouvert dans le volet du bas.
 type Volet =
@@ -49,7 +73,7 @@ export function Editeur({
     const ligne = {
       title: valeurs.title.trim().slice(0, 200),
       description: valeurs.description.trim() || null,
-      event_date: valeurs.event_date || null,
+      ...valeurs.date,
       date_label: valeurs.date_label.trim() || null,
       color: valeurs.color || null,
     };
@@ -78,26 +102,31 @@ export function Editeur({
     return true;
   }
 
-  // Fiction : monter / descendre un événement d'un cran.
-  async function deplacer(index: number, sens: -1 | 1) {
-    const a = tries[index];
-    const b = tries[index + sens];
-    if (!a || !b) return;
-    let posA = b.position;
-    let posB = a.position;
-    if (posA === posB) {
-      posA = b.position + sens * 0.5;
-      posB = a.position;
-    }
-    setEvenements((liste) =>
-      liste.map((e) => (e.id === a.id ? { ...e, position: posA } : e.id === b.id ? { ...e, position: posB } : e)),
-    );
-    const [r1, r2] = await Promise.all([
-      supabase.from("timeline_events").update({ position: posA }).eq("id", a.id),
-      supabase.from("timeline_events").update({ position: posB }).eq("id", b.id),
-    ]);
-    if (r1.error || r2.error) {
-      setErreur("Le déplacement n'a pas été enregistré. Recharge la page.");
+  // Glisser-déposer : on donne à l'événement déplacé une position
+  // entre ses deux nouveaux voisins (un seul enregistrement).
+  const capteurs = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  async function deposer({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const depart = tries.findIndex((e) => e.id === active.id);
+    const arrivee = tries.findIndex((e) => e.id === over.id);
+    if (depart < 0 || arrivee < 0) return;
+    const nouvelOrdre = arrayMove(tries, depart, arrivee);
+    const avant = nouvelOrdre[arrivee - 1]?.position;
+    const apres = nouvelOrdre[arrivee + 1]?.position;
+    const position =
+      avant === undefined ? apres! - 1 : apres === undefined ? avant + 1 : (avant + apres) / 2;
+    const id = String(active.id);
+    const ancienne = tries[depart].position;
+    setEvenements((liste) => liste.map((e) => (e.id === id ? { ...e, position } : e)));
+    const { error } = await supabase.from("timeline_events").update({ position }).eq("id", id);
+    if (error) {
+      setEvenements((liste) => liste.map((e) => (e.id === id ? { ...e, position: ancienne } : e)));
+      setErreur("Le déplacement n'a pas été enregistré. Réessaie.");
     }
   }
 
@@ -168,71 +197,31 @@ export function Editeur({
           </button>
         </div>
       ) : (
-        <ol className="relative flex flex-col">
-          {/* La ligne du temps */}
-          <span aria-hidden className={`absolute bottom-0 left-[11px] top-0 w-0.5 ${c.point} opacity-40 md:left-1/2 md:-ml-px`} />
+        <DndContext id={`frise-${timeline.id}`} sensors={capteurs} collisionDetection={closestCenter} onDragEnd={deposer}>
+          <SortableContext items={tries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
+            <ol className="relative flex flex-col">
+              {/* La ligne du temps */}
+              <span aria-hidden className={`absolute bottom-0 left-[11px] top-0 w-0.5 ${c.point} opacity-40 md:left-1/2 md:-ml-px`} />
 
-          <BoutonInserer
-            fiction={timeline.kind === "fiction"}
-            onClick={() => setVolet({ type: "evenement", evenement: null, position: positionApres(-1) })}
-          />
+              <BoutonInserer
+                fiction={timeline.kind === "fiction"}
+                onClick={() => setVolet({ type: "evenement", evenement: null, position: positionApres(-1) })}
+              />
 
-          {tries.map((e, i) => {
-            const ce = couleur(e.color, timeline.color);
-            const date = dateAffichee(e);
-            const gauche = i % 2 === 0;
-            return (
-              <li key={e.id} className="flex flex-col">
-                <div className={`relative flex md:w-1/2 ${gauche ? "md:pr-8" : "md:ml-auto md:pl-8"}`}>
-                  {/* Le point sur la ligne */}
-                  <span
-                    aria-hidden
-                    className={`absolute left-[5px] top-5 size-3.5 rounded-full ring-4 ring-[var(--background)] ${ce.point} ${
-                      gauche ? "md:left-auto md:-right-[7px]" : "md:-left-[7px]"
-                    }`}
-                  />
-                  <div className={`ml-9 flex w-full flex-col gap-1 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 md:ml-0`}>
-                    <button
-                      type="button"
-                      onClick={() => setVolet({ type: "evenement", evenement: e, position: e.position })}
-                      className="flex flex-col items-start gap-1 text-left"
-                    >
-                      {date && <span className={`text-sm font-medium ${ce.texte}`}>{date}</span>}
-                      <span className="font-semibold">{e.title}</span>
-                      {e.description && <span className="whitespace-pre-line text-sm text-slate-300">{e.description}</span>}
-                    </button>
-                    {timeline.kind === "fiction" && tries.length > 1 && (
-                      <div className="mt-1 flex gap-2">
-                        <button
-                          type="button"
-                          aria-label="Monter"
-                          disabled={i === 0}
-                          onClick={() => deplacer(i, -1)}
-                          className="rounded-lg border border-slate-700 px-3 py-1 text-sm disabled:opacity-30"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Descendre"
-                          disabled={i === tries.length - 1}
-                          onClick={() => deplacer(i, 1)}
-                          className="rounded-lg border border-slate-700 px-3 py-1 text-sm disabled:opacity-30"
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <BoutonInserer
-                  fiction={timeline.kind === "fiction"}
-                  onClick={() => setVolet({ type: "evenement", evenement: null, position: positionApres(i) })}
+              {tries.map((e, i) => (
+                <ElementFrise
+                  key={e.id}
+                  evenement={e}
+                  gauche={i % 2 === 0}
+                  couleurTimeline={timeline.color}
+                  deplacable={timeline.kind === "fiction" && tries.length > 1}
+                  onOuvrir={() => setVolet({ type: "evenement", evenement: e, position: e.position })}
+                  onInserer={() => setVolet({ type: "evenement", evenement: null, position: positionApres(i) })}
                 />
-              </li>
-            );
-          })}
-        </ol>
+              ))}
+            </ol>
+          </SortableContext>
+        </DndContext>
       )}
 
       {volet?.type === "evenement" && (
@@ -266,6 +255,73 @@ export function Editeur({
         />
       )}
     </>
+  );
+}
+
+// Un événement sur la frise. En fiction, la poignée ⠿ permet de le glisser
+// à une autre place (sur téléphone : appuyer un court instant, puis glisser).
+function ElementFrise({
+  evenement: e,
+  gauche,
+  couleurTimeline,
+  deplacable,
+  onOuvrir,
+  onInserer,
+}: {
+  evenement: Evenement;
+  gauche: boolean;
+  couleurTimeline: string;
+  deplacable: boolean;
+  onOuvrir: () => void;
+  onInserer: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: e.id,
+    disabled: !deplacable,
+  });
+  const ce = couleur(e.color, couleurTimeline);
+  const date = dateAffichee(e);
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`flex flex-col ${isDragging ? "relative z-10 opacity-90" : ""}`}
+    >
+      <div className={`relative flex md:w-1/2 ${gauche ? "md:pr-8" : "md:ml-auto md:pl-8"}`}>
+        {/* Le point sur la ligne */}
+        <span
+          aria-hidden
+          className={`absolute left-[5px] top-5 size-3.5 rounded-full ring-4 ring-[var(--background)] ${ce.point} ${
+            gauche ? "md:left-auto md:-right-[7px]" : "md:-left-[7px]"
+          }`}
+        />
+        <div
+          className={`ml-9 flex w-full items-start gap-2 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 md:ml-0 ${
+            isDragging ? "shadow-2xl shadow-black/60 ring-1 ring-violet-400" : ""
+          }`}
+        >
+          <button type="button" onClick={onOuvrir} className="flex flex-1 flex-col items-start gap-1 text-left">
+            {date && <span className={`text-sm font-medium ${ce.texte}`}>{date}</span>}
+            <span className="font-semibold">{e.title}</span>
+            {e.description && <span className="whitespace-pre-line text-sm text-slate-300">{e.description}</span>}
+          </button>
+          {deplacable && (
+            <button
+              type="button"
+              ref={setActivatorNodeRef}
+              {...attributes}
+              {...listeners}
+              aria-label={`Déplacer « ${e.title} »`}
+              className="-mr-2 -mt-1 flex size-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-xl text-slate-500 active:cursor-grabbing active:bg-slate-800"
+            >
+              ⠿
+            </button>
+          )}
+        </div>
+      </div>
+      {!isDragging && <BoutonInserer fiction={deplacable} onClick={onInserer} />}
+    </li>
   );
 }
 
@@ -360,7 +416,15 @@ function BoutonSupprimer({ texte, onConfirmer }: { texte: string; onConfirmer: (
   );
 }
 
-type ValeursEvenement = { title: string; description: string; event_date: string; date_label: string; color: string };
+type ValeursEvenement = { title: string; description: string; date_label: string; color: string; date: ColonnesDate };
+
+const PRECISIONS: [Precision | "none", string][] = [
+  ["day", "Jour"],
+  ["month", "Mois"],
+  ["year", "Année"],
+  ["century", "Siècle"],
+  ["none", "Aucune"],
+];
 
 function VoletEvenement({
   evenement,
@@ -377,14 +441,17 @@ function VoletEvenement({
   onEnregistrer: (v: ValeursEvenement) => Promise<void>;
   onSupprimer?: () => Promise<void>;
 }) {
-  const [v, setV] = useState<ValeursEvenement>({
+  const [v, setV] = useState({
     title: evenement?.title ?? "",
     description: evenement?.description ?? "",
-    event_date: evenement?.event_date ?? "",
     date_label: evenement?.date_label ?? "",
     color: evenement?.color ?? "",
   });
+  const [d, setD] = useState<SaisieDate>(() => versSaisie(evenement));
+  const [erreurDate, setErreurDate] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+  const colonnes = depuisSaisie(d);
+  const apercuDate = "erreur" in colonnes ? null : texteDate(colonnes);
   const apercu = couleur(v.color, couleurTimeline);
 
   return (
@@ -394,8 +461,12 @@ function VoletEvenement({
         onSubmit={async (ev) => {
           ev.preventDefault();
           if (!v.title.trim()) return;
+          if ("erreur" in colonnes) {
+            setErreurDate(colonnes.erreur);
+            return;
+          }
           setEnCours(true);
-          await onEnregistrer(v);
+          await onEnregistrer({ ...v, date: colonnes });
           setEnCours(false);
         }}
       >
@@ -412,20 +483,20 @@ function VoletEvenement({
         </label>
 
         {type === "real" && (
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm text-slate-300">Date (sert à ranger la frise)</span>
-            <input
-              type="date"
-              value={v.event_date}
-              onChange={(e) => setV({ ...v, event_date: e.target.value })}
-              className="champ"
-            />
-          </label>
+          <ChampsDate
+            d={d}
+            onChange={(nouvelle) => {
+              setD(nouvelle);
+              setErreurDate(null);
+            }}
+            apercu={apercuDate}
+            erreur={erreurDate}
+          />
         )}
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm text-slate-300">
-            {type === "real" ? "Date à afficher (facultatif)" : "Moment de l'histoire (facultatif)"}
+            {type === "real" ? "Texte à afficher à la place (facultatif)" : "Moment de l'histoire (facultatif)"}
           </span>
           <input
             maxLength={100}
@@ -547,5 +618,128 @@ function VoletTimeline({
         <BoutonSupprimer texte="Supprimer toute la timeline" onConfirmer={onSupprimer} />
       </form>
     </VoletBas>
+  );
+}
+
+// Saisie d'une date souple : on choisit d'abord la précision,
+// puis seuls les champs utiles s'affichent.
+function ChampsDate({
+  d,
+  onChange,
+  apercu,
+  erreur,
+}: {
+  d: SaisieDate;
+  onChange: (d: SaisieDate) => void;
+  apercu: string | null;
+  erreur: string | null;
+}) {
+  const avecMois = d.precision === "day" || d.precision === "month";
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-2xl border border-slate-800 p-3">
+      <legend className="px-1 text-sm text-slate-300">Date (sert à ranger la frise)</legend>
+
+      <div className="flex flex-wrap gap-1.5">
+        {PRECISIONS.map(([k, nom]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={d.precision === k}
+            onClick={() => onChange({ ...d, precision: k })}
+            className={`rounded-full border px-3 py-1.5 text-sm ${
+              d.precision === k ? "border-violet-400 bg-violet-500/20 text-white" : "border-slate-700 text-slate-400"
+            }`}
+          >
+            {nom}
+          </button>
+        ))}
+      </div>
+
+      {d.precision !== "none" && (
+        <>
+          <div className="flex gap-2">
+            {d.precision === "day" && (
+              <input
+                inputMode="numeric"
+                aria-label="Jour"
+                placeholder="Jour"
+                maxLength={2}
+                value={d.jour}
+                onChange={(e) => onChange({ ...d, jour: e.target.value.replace(/\D/g, "") })}
+                className="champ w-20"
+              />
+            )}
+            {avecMois && (
+              <select
+                aria-label="Mois"
+                value={d.mois}
+                onChange={(e) => onChange({ ...d, mois: e.target.value })}
+                className="champ flex-1"
+              >
+                <option value="">Mois</option>
+                {MOIS.map((m, i) => (
+                  <option key={m} value={i + 1}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            )}
+            {d.precision === "century" ? (
+              <label className="flex flex-1 items-center gap-2">
+                <input
+                  inputMode="numeric"
+                  aria-label="Siècle"
+                  placeholder="15"
+                  maxLength={3}
+                  value={d.siecle}
+                  onChange={(e) => onChange({ ...d, siecle: e.target.value.replace(/\D/g, "") })}
+                  className="champ w-24"
+                />
+                <span className="text-slate-400">e siècle</span>
+              </label>
+            ) : (
+              <input
+                inputMode="numeric"
+                aria-label="Année"
+                placeholder="Année"
+                maxLength={6}
+                value={d.annee}
+                onChange={(e) => onChange({ ...d, annee: e.target.value.replace(/\D/g, "") })}
+                className={`champ ${d.precision === "year" ? "flex-1" : "w-28"}`}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={d.avantJC}
+                onChange={(e) => onChange({ ...d, avantJC: e.target.checked })}
+                className="size-4 accent-violet-500"
+              />
+              Avant J.-C.
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={d.circa}
+                onChange={(e) => onChange({ ...d, circa: e.target.checked })}
+                className="size-4 accent-violet-500"
+              />
+              Date approximative (« vers »)
+            </label>
+          </div>
+
+          {erreur ? (
+            <p role="alert" className="text-sm text-red-300">
+              {erreur}
+            </p>
+          ) : (
+            apercu && <p className="text-sm text-slate-400">Affiché : <span className="text-slate-200">{apercu}</span></p>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }

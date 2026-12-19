@@ -2,6 +2,9 @@
 
 export type TypeTimeline = "real" | "fiction";
 
+// Précision d'une date : jour, mois, année ou siècle.
+export type Precision = "day" | "month" | "year" | "century";
+
 export type Timeline = {
   id: string;
   title: string;
@@ -17,9 +20,16 @@ export type Evenement = {
   timeline_id: string;
   title: string;
   description: string | null;
-  event_date: string | null; // AAAA-MM-JJ
+  year: number | null; // négatif = avant J.-C. ; pour un siècle : sa première année
+  month: number | null;
+  day: number | null;
+  date_precision: Precision | null;
+  circa: boolean;
   date_label: string | null;
   position: number;
   color: string | null;
   created_at: string;
 };
+
+export const CHAMPS_EVENEMENT =
+  "id, timeline_id, title, description, year, month, day, date_precision, circa, date_label, position, color, created_at";

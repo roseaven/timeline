@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import type { Evenement, Timeline } from "@/lib/types";
+import { CHAMPS_EVENEMENT, type Evenement, type Timeline } from "@/lib/types";
 import { Editeur } from "./editeur";
 
 export default function PageTimeline({ params }: PageProps<"/t/[id]">) {
@@ -25,7 +25,7 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
       .maybeSingle(),
     supabase
       .from("timeline_events")
-      .select("id, timeline_id, title, description, event_date, date_label, position, color, created_at")
+      .select(CHAMPS_EVENEMENT)
       .eq("timeline_id", id),
   ]);
 
