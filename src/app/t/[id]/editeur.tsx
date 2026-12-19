@@ -714,15 +714,6 @@ function ChampsDate({
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
-                checked={d.avantJC}
-                onChange={(e) => onChange({ ...d, avantJC: e.target.checked })}
-                className="size-4 accent-violet-500"
-              />
-              Avant J.-C.
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
                 checked={d.circa}
                 onChange={(e) => onChange({ ...d, circa: e.target.checked })}
                 className="size-4 accent-violet-500"

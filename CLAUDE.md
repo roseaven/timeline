@@ -27,7 +27,7 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Code : `src/app/page.tsx` (accueil), `src/app/t/[id]/editeur.tsx` (frise), `src/lib/dates.ts` (tri, affichage et saisie des dates).
 
 ## v0.2 (2026-12-19) : dates souples + glisser-déposer
-- Histoire vraie : précision au choix **Jour · Mois · Année · Siècle · Aucune**, case « Avant J.-C. », case « vers » (approximative). Colonnes `year` (négatif = av. J.-C. ; un siècle = sa 1re année : XVe → 1401, Ve av. J.-C. → -500), `month`, `day`, `date_precision`, `circa`. L'ancienne colonne `event_date` est conservée mais n'est plus utilisée (script `20261219100000_timeline_dates_souples.sql`).
+- Histoire vraie : précision au choix **Jour · Mois · Année · Siècle · Aucune**, case « vers » (approximative). La case « Avant J.-C. » a été retirée de l'écran le 19/12 à sa demande (« je m'en fiche ») ; la base et l'affichage gèrent toujours les années négatives. Colonnes `year` (négatif = av. J.-C. ; un siècle = sa 1re année : XVe → 1401, Ve av. J.-C. → -500), `month`, `day`, `date_precision`, `circa`. L'ancienne colonne `event_date` est conservée mais n'est plus utilisée (script `20261219100000_timeline_dates_souples.sql`).
 - Tri : année, puis mois, puis jour (une date moins précise passe avant les plus précises de la même période), sans date à la fin.
 - Histoire inventée : **glisser-déposer** avec la poignée ⠿ (@dnd-kit ; sur téléphone : appui court puis glisser). Un seul enregistrement : la position devient le milieu entre les deux nouveaux voisins. Pas de glisser en histoire vraie (la date décide).
 
