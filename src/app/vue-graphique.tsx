@@ -24,22 +24,25 @@ import { OngletsVue } from "./onglets-vue";
 
 const HAUT_BARRE = 112; // hauteur de la barre collée en haut (onglets + choix de frise)
 
-export function VueGraphique({ donnees, frise: friseDepart }: { donnees: DonneesFrise; frise: "vie" | "inventees" }) {
+type Frise = "vie" | "autres" | "inventees";
+const ORDRE_FRISES: Frise[] = ["vie", "autres", "inventees"];
+
+export function VueGraphique({ donnees, frise: friseDepart }: { donnees: DonneesFrise; frise: Frise }) {
   const [frise, setFrise] = useState(friseDepart);
   const [zoom, setZoom] = useState(1);
   const [ordre, setOrdre] = useState(false);
   const depart = useRef<{ x: number; y: number } | null>(null);
 
-  function changer(f: "vie" | "inventees") {
+  function changer(f: Frise) {
     setFrise(f);
-    window.history.replaceState(null, "", f === "vie" ? "/" : "/?frise=inventees");
+    window.history.replaceState(null, "", f === "vie" ? "/" : `/?frise=${f}`);
     window.scrollTo({ top: 0 });
   }
 
   return (
     <div
       className="flex flex-col"
-      // Glisser le doigt vers la gauche → histoires inventées ; vers la droite → ma vie.
+      // Glisser le doigt vers la gauche → frise suivante (Ma vie → Autres → Inventées) ; vers la droite → précédente.
       onTouchStart={(e) => (depart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
       onTouchEnd={(e) => {
         if (!depart.current) return;
@@ -47,8 +50,9 @@ export function VueGraphique({ donnees, frise: friseDepart }: { donnees: Donnees
         const dy = e.changedTouches[0].clientY - depart.current.y;
         depart.current = null;
         if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-        if (dx < 0 && frise === "vie") changer("inventees");
-        if (dx > 0 && frise === "inventees") changer("vie");
+        const i = ORDRE_FRISES.indexOf(frise);
+        const suivante = ORDRE_FRISES[i + (dx < 0 ? 1 : -1)];
+        if (suivante) changer(suivante);
       }}
     >
       <div className="sticky z-20 border-b border-slate-800 bg-[var(--background)]" style={{ top: "env(safe-area-inset-top)", height: HAUT_BARRE }}>
@@ -59,6 +63,7 @@ export function VueGraphique({ donnees, frise: friseDepart }: { donnees: Donnees
               {(
                 [
                   ["vie", "Ma vie"],
+                  ["autres", "Autres"],
                   ["inventees", "Inventées"],
                 ] as const
               ).map(([k, nom]) => (
@@ -68,7 +73,7 @@ export function VueGraphique({ donnees, frise: friseDepart }: { donnees: Donnees
                   role="tab"
                   aria-selected={frise === k}
                   onClick={() => changer(k)}
-                  className={`rounded-full px-3 py-1.5 ${frise === k ? "bg-violet-500 font-semibold text-white" : "text-slate-400"}`}
+                  className={`rounded-full px-2.5 py-1.5 ${frise === k ? "bg-violet-500 font-semibold text-white" : "text-slate-400"}`}
                 >
                   {nom}
                 </button>
@@ -92,7 +97,9 @@ export function VueGraphique({ donnees, frise: friseDepart }: { donnees: Donnees
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-2 pt-2">
-        {frise === "vie" ? <FriseVie donnees={donnees} zoom={zoom} /> : <FriseInventees inventees={donnees.inventees} zoom={zoom} />}
+        {frise === "vie" && <FriseVie donnees={donnees} zoom={zoom} />}
+        {frise === "autres" && <FriseAutres autres={donnees.autres} zoom={zoom} />}
+        {frise === "inventees" && <FriseInventees inventees={donnees.inventees} zoom={zoom} />}
       </div>
 
       {ordre && <VoletOrdre inventees={donnees.inventees} onFermer={() => setOrdre(false)} />}
@@ -130,12 +137,7 @@ function FriseVie({ donnees, zoom }: { donnees: DonneesFrise; zoom: number }) {
       </Vide>
     );
   }
-  const debut = Math.floor(Math.min(...instants));
-  const fin = Math.ceil(Math.max(...instants) + 0.01);
-  const pxParAn = 80 * zoom;
-  const pas = pasDesAnnees(pxParAn);
-  const graduations = [];
-  for (let a = Math.ceil(debut / pas) * pas; a <= fin; a += pas) graduations.push({ t: a, label: a < 0 ? `${-a} av.` : String(a) });
+  const { debut, fin, pxParAn, graduations } = echelleAnnees(instants, zoom);
 
   return (
     <>
@@ -152,19 +154,70 @@ function FriseVie({ donnees, zoom }: { donnees: DonneesFrise; zoom: number }) {
         pxParUnite={pxParAn}
         hautCollant={HAUT_BARRE}
       />
-      {sansDate.length > 0 && (
-        <p className="px-2 pb-8 text-sm text-slate-400">
-          Rattachées mais sans événement daté (pas encore visibles) :{" "}
-          {sansDate.map((b, i) => (
-            <span key={b.id}>
-              {i > 0 && ", "}
-              <Link href={`/t/${b.id}`} className="text-slate-200 underline">
-                {b.title}
-              </Link>
-            </span>
-          ))}
-        </p>
-      )}
+      <SansDate liste={sansDate} texte="Rattachées mais sans événement daté (pas encore visibles) :" />
+    </>
+  );
+}
+
+// Échelle en années commune aux frises « Ma vie » et « Autres ».
+function echelleAnnees(instants: number[], zoom: number) {
+  const debut = Math.floor(Math.min(...instants));
+  const fin = Math.ceil(Math.max(...instants) + 0.01);
+  const pxParAn = 80 * zoom;
+  const pas = pasDesAnnees(pxParAn);
+  const graduations = [];
+  for (let a = Math.ceil(debut / pas) * pas; a <= fin; a += pas) graduations.push({ t: a, label: a < 0 ? `${-a} av.` : String(a) });
+  return { debut, fin, pxParAn, graduations };
+}
+
+function SansDate({ liste, texte }: { liste: { id: string; title: string }[]; texte: string }) {
+  if (!liste.length) return null;
+  return (
+    <p className="px-2 pb-8 text-sm text-slate-400">
+      {texte}{" "}
+      {liste.map((b, i) => (
+        <span key={b.id}>
+          {i > 0 && ", "}
+          <Link href={`/t/${b.id}`} className="text-slate-200 underline">
+            {b.title}
+          </Link>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+// « Autres » : les histoires vraies non rattachées à ma vie, en branches
+// sur une ligne en pointillés, placées selon leurs vraies dates.
+function FriseAutres({ autres, zoom }: { autres: DonneesFrise["autres"]; zoom: number }) {
+  const branches = useMemo(() => placerBranches(autres), [autres]);
+  const sansDate = autres.filter((b) => b.points.length === 0);
+  if (!autres.length) {
+    return <Vide>Toutes tes histoires vraies sont rattachées à « Ma vie ». Décoche « Rattacher à ma timeline principale » dans une timeline pour la voir ici.</Vide>;
+  }
+  if (!branches.length) {
+    return (
+      <>
+        <Vide>Ces timelines n&apos;ont pas encore d&apos;événement daté.</Vide>
+        <SansDate liste={sansDate} texte="Sans date :" />
+      </>
+    );
+  }
+  const { debut, fin, pxParAn, graduations } = echelleAnnees(branches.flatMap((b) => [b.debut, b.fin]), zoom);
+  return (
+    <>
+      <FriseBranches
+        couleurPrincipale="slate"
+        points={[]}
+        branches={branches.map((b) => ({ ...b, href: `/t/${b.id}` }))}
+        graduations={graduations}
+        debut={debut}
+        fin={fin}
+        pxParUnite={pxParAn}
+        hautCollant={HAUT_BARRE}
+        libelleLigne="Autres timelines"
+      />
+      <SansDate liste={sansDate} texte="Sans événement daté (pas encore visibles) :" />
     </>
   );
 }

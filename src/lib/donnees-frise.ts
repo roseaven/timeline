@@ -13,6 +13,7 @@ export type DonneesFrise = {
   pointsVie: PointVie[];
   branchesVie: BrancheBrute[];
   sansDate: { id: string; title: string }[];
+  autres: BrancheBrute[]; // histoires vraies NON rattachées à « Ma vie »
   inventees: Inventee[]; // dans l'ordre d'affichage
 };
 
@@ -26,6 +27,7 @@ export async function chargerFrise(): Promise<DonneesFrise> {
   const toutes = (lignes ?? []) as Timeline[];
   const vie = toutes.find((t) => t.id === profil?.life_timeline_id) ?? null;
   const branchesTl = vie ? toutes.filter((t) => t.attached_to_life && t.kind === "real" && t.id !== vie.id) : [];
+  const autresTl = toutes.filter((t) => t.kind === "real" && t.id !== vie?.id && !branchesTl.includes(t));
 
   // Histoires inventées : ordre choisi, sinon date de création.
   const inventeesTl = toutes
@@ -34,7 +36,7 @@ export async function chargerFrise(): Promise<DonneesFrise> {
     .sort((a, b) => a.ordre - b.ordre)
     .map((x) => x.t);
 
-  const ids = [...(vie ? [vie.id] : []), ...branchesTl.map((t) => t.id), ...inventeesTl.map((t) => t.id)];
+  const ids = [...(vie ? [vie.id] : []), ...branchesTl.map((t) => t.id), ...autresTl.map((t) => t.id), ...inventeesTl.map((t) => t.id)];
   const { data: evs } = ids.length
     ? await supabase
         .from("timeline_events")
@@ -55,7 +57,7 @@ export async function chargerFrise(): Promise<DonneesFrise> {
         })
     : [];
 
-  const branchesVie: BrancheBrute[] = branchesTl.map((tl) => ({
+  const enBranche = (tl: Timeline): BrancheBrute => ({
     id: tl.id,
     title: tl.title,
     color: tl.color,
@@ -63,13 +65,15 @@ export async function chargerFrise(): Promise<DonneesFrise> {
       .filter((e) => e.timeline_id === tl.id)
       .map(temps)
       .filter((t): t is number => t !== null),
-  }));
+  });
+  const branchesVie = branchesTl.map(enBranche);
 
   return {
     vie: vie ? { id: vie.id, title: vie.title, color: vie.color } : null,
     pointsVie,
     branchesVie,
     sansDate: branchesVie.filter((b) => b.points.length === 0).map((b) => ({ id: b.id, title: b.title })),
+    autres: autresTl.map(enBranche),
     inventees: inventeesTl.map((t) => ({
       id: t.id,
       title: t.title,

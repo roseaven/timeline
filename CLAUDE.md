@@ -72,6 +72,10 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 ## Bouton « Retour » (2026-12-20)
 - Demande d'Athena : un retour ramène **à l'écran d'où l'on vient**. `src/components/bouton-retour.tsx` fait `router.back()` s'il y a une page précédente dans l'appli (compteur `window.__pagesTimeline` tenu par la barre du bas, sur les changements de chemin), sinon va vers une adresse de secours. Création d'une timeline et suppression : redirection en **replace** pour ne pas laisser le formulaire / la timeline supprimée dans l'historique.
 
+## Onglet « Autres » + liste en dossiers (2026-12-20)
+- Graphique : 3 onglets **Ma vie · Autres · Inventées** (glisser le doigt passe de l'un à l'autre dans cet ordre ; `/?frise=autres`). « Autres » = les timelines vraies **non rattachées** à Ma vie (toutes si aucune « Ma vie » n'est choisie), en branches sur une ligne grise en pointillés ; celles sans date sont listées dessous. Données : `autres` dans `chargerFrise`.
+- Liste : bascule **Timelines réelles / Inventées** (`/?vue=liste` et `/?vue=liste&type=inventees`). Réelles = arbre façon explorateur : dossier 🌳 (titre de Ma vie, cliquable) avec ses timelines rattachées, puis dossier 📁 Autres. Inventées = dossier ✨ à part. Dossiers repliables (`<details>`), composant `Dossier` dans `src/app/page.tsx`.
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).
