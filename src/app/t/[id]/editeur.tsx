@@ -127,7 +127,8 @@ export function Editeur({
   // Images de chaque événement, dans l'ordre.
   const imagesDe = (id: string) => images.filter((i) => i.event_id === id).sort((a, b) => a.position - b.position);
   // Sous-timelines de chaque événement.
-  const sousDe = (id: string) => sousTimelines.filter((t) => t.parent_event_id === id);
+  // (sans la timeline affichée : une sous-timeline contient son événement parent).
+  const sousDe = (id: string) => sousTimelines.filter((t) => t.parent_event_id === id && t.id !== timeline.id);
 
   // Clic simple : ouvre la sous-timeline s'il y en a une (le menu s'il y en a plusieurs), sinon rien.
   function clicSimple(e: EvAff) {
@@ -183,7 +184,32 @@ export function Editeur({
     );
     // Un événement relié se modifie aussi (c'est le même partout).
     if (existant) setRelies((liste) => liste.map((e) => (e.id === existant.id ? (data as Evenement) : e)));
-    return enregistrerImages((data as Evenement).id, (data as Evenement).timeline_id, valeurs.images);
+    const okLiens = await enregistrerAussiDans(data as Evenement, valeurs.aussiDans);
+    const okImages = await enregistrerImages((data as Evenement).id, (data as Evenement).timeline_id, valeurs.images);
+    return okLiens && okImages;
+  }
+
+  // « Apparaît aussi dans » : ajoute ou retire les liens vers les autres timelines.
+  async function enregistrerAussiDans(e: Evenement, voulues: string[]) {
+    const actuelles = apparitions
+      .filter((a) => a.event_id === e.id && a.timeline_id !== timeline.id && a.timeline_id !== e.timeline_id)
+      .map((a) => a.timeline_id);
+    const aAjouter = voulues.filter((id) => !actuelles.includes(id));
+    const aRetirer = actuelles.filter((id) => !voulues.includes(id));
+    let ok = true;
+    if (aRetirer.length) {
+      const { error } = await supabase.from("timeline_event_links").delete().eq("event_id", e.id).in("timeline_id", aRetirer);
+      if (error) ok = false;
+      else setApparitions((l) => l.filter((a) => !(a.event_id === e.id && aRetirer.includes(a.timeline_id))));
+    }
+    for (const cible of aAjouter) {
+      const position = await positionFinDe(cible);
+      const { error } = await supabase.from("timeline_event_links").insert({ timeline_id: cible, event_id: e.id, position });
+      if (error) ok = false;
+      else setApparitions((l) => [...l, { event_id: e.id, timeline_id: cible }]);
+    }
+    if (!ok) setErreur("L'événement est enregistré, mais certains liens vers d'autres timelines ont échoué. Réessaie.");
+    return ok;
   }
 
   // Applique le brouillon d'images du volet : retire celles qu'on a enlevées,
@@ -514,6 +540,9 @@ export function Editeur({
           couleurTimeline={timeline.color}
           imagesExistantes={volet.evenement ? imagesDe(volet.evenement.id) : []}
           estRelie={!!volet.evenement?.lien}
+          autresTimelines={mesTimelines.filter((t) => t.id !== timeline.id && t.id !== volet.evenement?.timeline_id)}
+          aussiDansInitial={volet.evenement ? aussiDans(volet.evenement).filter((id) => id !== volet.evenement!.timeline_id) : []}
+          origine={volet.evenement?.lien ? (titres[volet.evenement.timeline_id] ?? null) : null}
           onRelierExistant={
             volet.evenement ? undefined : () => setVolet({ type: "choisirRelie", position: volet.position })
           }
@@ -869,6 +898,7 @@ type ValeursEvenement = {
   color: string;
   date: ColonnesDate;
   images: BrouillonImages;
+  aussiDans: string[]; // autres timelines où l'événement apparaît aussi
 };
 
 const PRECISIONS: [Precision | "none", string][] = [
@@ -886,6 +916,9 @@ function VoletEvenement({
   imagesExistantes,
   onRelierExistant,
   estRelie = false,
+  autresTimelines,
+  aussiDansInitial,
+  origine = null,
   onFermer,
   onEnregistrer,
   onSupprimer,
@@ -896,6 +929,9 @@ function VoletEvenement({
   imagesExistantes: ImageEvenement[];
   onRelierExistant?: () => void;
   estRelie?: boolean; // vient d'une autre timeline : « supprimer » retire seulement le lien
+  autresTimelines: MaTimeline[]; // où on peut aussi le faire apparaître
+  aussiDansInitial: string[];
+  origine?: string | null; // titre de sa timeline d'origine (événement relié)
   onFermer: () => void;
   onEnregistrer: (v: ValeursEvenement) => Promise<void>;
   onSupprimer?: () => Promise<void>;
@@ -912,6 +948,7 @@ function VoletEvenement({
   // Brouillon des images : rien n'est envoyé ni effacé avant « Enregistrer ».
   const [gardees, setGardees] = useState(imagesExistantes);
   const [nouvelles, setNouvelles] = useState<NouvelleImage[]>([]);
+  const [aussiDans, setAussiDans] = useState<string[]>(aussiDansInitial);
   const colonnes = depuisSaisie(d);
   const apercuDate = "erreur" in colonnes ? null : texteDate(colonnes);
   const apercu = couleur(v.color, couleurTimeline);
@@ -945,6 +982,7 @@ function VoletEvenement({
               aRetirer: imagesExistantes.filter((i) => !gardees.some((g) => g.id === i.id)),
               aAjouter: nouvelles,
             },
+            aussiDans,
           });
           setEnCours(false);
         }}
@@ -1009,6 +1047,33 @@ function VoletEvenement({
           <ChoixCouleur valeur={v.color} onChange={(color) => setV({ ...v, color })} avecDefaut />
           <span className={`mt-1 h-1 w-16 rounded ${apercu.point}`} aria-hidden />
         </div>
+
+        {autresTimelines.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1.5 text-sm text-slate-300">🔗 Apparaît aussi dans</legend>
+            {origine && <p className="text-xs text-slate-500">Rangé à l&apos;origine dans « {origine} ».</p>}
+            <div className="flex flex-wrap gap-2">
+              {autresTimelines.map((t) => {
+                const coche = aussiDans.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={coche}
+                    onClick={() => setAussiDans((l) => (coche ? l.filter((x) => x !== t.id) : [...l, t.id]))}
+                    className={`rounded-full border px-3 py-1.5 text-sm ${
+                      coche ? "border-violet-400 bg-violet-500/20 text-violet-100" : "border-slate-700 text-slate-400"
+                    }`}
+                  >
+                    {coche ? "✓ " : ""}
+                    {t.title}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-500">Même événement, même titre et même description dans chaque timeline cochée.</p>
+          </fieldset>
+        )}
 
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onFermer} className="bouton-secondaire flex-1">

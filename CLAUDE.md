@@ -89,6 +89,7 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - L'événement reste rangé dans sa timeline d'origine (`timeline_id`) : le modifier le modifie partout ; ses images restent dans le dossier de sa timeline d'origine. Supprimer l'événement d'origine le retire partout (cascade).
 - Frise : type `EvAff` (= événement + `lien`). Carte : « 🔗 Relié depuis « X » » ou « 🔗 aussi dans « Y » ». Appui long : « Relier à une autre timeline » (nouvelle timeline qui démarre avec l'événement, ou existante), « Voir dans « origine » », et pour un événement relié « Retirer de cette timeline » (supprime seulement le lien). Volet « Nouvel événement » : bouton « 🔗 Plutôt relier un événement qui existe déjà » (`VoletChoisirRelie`).
 - Les frises Ma vie / Autres et les compteurs d'événements ne tiennent pas compte des liens.
+- 20/12 (suite) : dans le volet de création / modification d'un événement, section **« 🔗 Apparaît aussi dans »** (puces à cocher, mes autres timelines) → crée / retire les liens (`enregistrerAussiDans`). Une **sous-timeline démarre avec son événement parent** (lien créé par `creerTimeline`) ; dans la sous-timeline, toucher cet événement ne rouvre pas la même page (`sousDe` exclut la timeline affichée).
 
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.

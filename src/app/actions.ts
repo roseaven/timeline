@@ -40,6 +40,10 @@ export async function creerTimeline(_etat: EtatCreation, formData: FormData): Pr
     .single();
 
   if (error || !data) return { erreur: "La création a échoué. Réessaie dans un instant." };
+  // Une sous-timeline démarre avec son événement parent (le même événement, relié).
+  if (parent_event_id) {
+    await supabase.from("timeline_event_links").insert({ timeline_id: data.id, event_id: parent_event_id, position: 1 });
+  }
   // « replace » : le retour depuis la nouvelle timeline ramène là où on était avant le formulaire.
   redirect(`/t/${data.id}`, RedirectType.replace);
 }

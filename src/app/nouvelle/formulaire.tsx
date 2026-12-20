@@ -92,7 +92,7 @@ export function NouvelleTimeline({
               </optgroup>
             ))}
           </select>
-          <span className="text-xs text-slate-500">Toucher cet événement ouvrira directement cette nouvelle timeline.</span>
+          <span className="text-xs text-slate-500">L'événement apparaîtra aussi au début de la nouvelle timeline, et le toucher l'ouvrira.</span>
         </label>
       )}
 

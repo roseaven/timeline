@@ -79,11 +79,11 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
       ? supabase.from("timeline_events").select("id, title, timeline_id").eq("id", timeline.parent_event_id).maybeSingle()
       : Promise.resolve({ data: null }),
     // Où mes événements apparaissent aussi (liens vers d'autres timelines).
-    idsPropres.length
+    ids.length
       ? supabase
           .from("timeline_event_links")
           .select("event_id, timeline_id")
-          .in("event_id", idsPropres)
+          .in("event_id", ids)
           .eq("owner_id", timeline.owner_id)
       : Promise.resolve({ data: [] as Apparition[] }),
   ]);
