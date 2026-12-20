@@ -13,7 +13,8 @@ export async function creerTimeline(_etat: EtatCreation, formData: FormData): Pr
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("timeline_timelines")
-    .insert({ title: title.slice(0, 200), kind })
+    // Une histoire vraie est rattachée à « Ma vie » par défaut (case décochable à la création).
+    .insert({ title: title.slice(0, 200), kind, attached_to_life: kind === "real" && formData.get("rattacher") === "on" })
     .select("id")
     .single();
 

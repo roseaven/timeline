@@ -801,7 +801,7 @@ function VoletTimeline({
                 className="mt-1 size-4 accent-violet-500"
               />
               <span>
-                <span className="font-medium">Rattacher à ma vie</span>
+                <span className="font-medium">Rattacher à ma timeline principale (Ma vie)</span>
                 <span className="block text-sm text-slate-400">
                   Elle apparaît comme une branche sur ta page « Ma vie », du premier au dernier événement daté.
                 </span>

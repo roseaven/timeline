@@ -58,6 +58,9 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - ⚠️ Conséquence : une requête sans filtre peut maintenant renvoyer des lignes des autres. **Toujours filtrer « mes » données** avec `monId()` (`src/lib/supabase/server.ts`) : `.eq("owner_id", moi)` / `.eq("user_id", moi)`.
 - Pages : `/communaute` (liste des noms + nombre de timelines partagées), `/communaute/[id]` (ses timelines partagées). `/t/[id]` d'une autre personne = **lecture seule** (`lectureSeule` dans l'éditeur : pas de « + », pas de volet, pas de glisser).
 
+## Rattachement par défaut (2026-12-20)
+- Demande d'Athena : **toute histoire vraie est rattachée à « Ma vie » par défaut**. À la création, case « Rattacher à ma timeline principale (Ma vie) » cochée (décochable). Les timelines vraies existantes ont été rattachées par le script **à usage unique** `20261220140000_timeline_rattachement_defaut.sql` (ne pas le relancer).
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).
