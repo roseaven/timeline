@@ -15,12 +15,13 @@ export type Timeline = {
   attached_to_life: boolean; // branche de « Ma vie »
   shared: boolean; // visible (en lecture seule) dans la Communauté
   fiction_position: number | null; // ordre sur la frise des histoires inventées (vide = date de création)
+  parent_event_id: string | null; // sous-timeline : l'événement d'où elle part
   created_at: string;
   updated_at: string;
 };
 
 export const CHAMPS_TIMELINE =
-  "id, owner_id, title, description, kind, color, attached_to_life, fiction_position, shared, created_at, updated_at";
+  "id, owner_id, title, description, kind, color, attached_to_life, fiction_position, shared, parent_event_id, created_at, updated_at";
 
 export type Evenement = {
   id: string;

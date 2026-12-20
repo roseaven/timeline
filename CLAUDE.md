@@ -76,6 +76,14 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Graphique : 3 onglets **Ma vie · Autres · Inventées** (glisser le doigt passe de l'un à l'autre dans cet ordre ; `/?frise=autres`). « Autres » = les timelines vraies **non rattachées** à Ma vie (toutes si aucune « Ma vie » n'est choisie), en branches sur une ligne grise en pointillés ; celles sans date sont listées dessous. Données : `autres` dans `chargerFrise`.
 - Liste : bascule **Timelines réelles / Inventées** (`/?vue=liste` et `/?vue=liste&type=inventees`). Réelles = arbre façon explorateur : dossier 🌳 (titre de Ma vie, cliquable) avec ses timelines rattachées, puis dossier 📁 Autres. Inventées = dossier ✨ à part. Dossiers repliables (`<details>`), composant `Dossier` dans `src/app/page.tsx`.
 
+## Sous-timelines + appui long (2026-12-20)
+- Colonne `timeline_timelines.parent_event_id` (→ `timeline_events`, `on delete set null` : supprimer l'événement parent rend la sous-timeline indépendante) : script `20261220160000_timeline_sous_timelines.sql`.
+- ⚠️ Depuis cette colonne, il y a **deux liens** entre timelines et événements : un embed PostgREST doit nommer le lien, ex. `timeline_events!timeline_events_timeline_id_fkey(count)`.
+- Création (`/nouvelle`) : liste « Sous-timeline d'un événement ? » (mes événements groupés par timeline) ; `/nouvelle?parent=<id>` le présélectionne. `creerTimeline` vérifie que l'événement m'appartient.
+- Frise (`/t/[id]`) : **clic simple** sur un événement = ouvre sa sous-timeline (menu s'il y en a plusieurs), sinon rien. Puce « ↳ titre › » sur la carte. **Appui long** (500 ms, `useAppuiLong`) ou clic droit = menu : Accéder à la timeline « événement » (ou « ＋ Créer une sous-timeline »), Consulter (fiche : date, description, images, sous-timelines), Éditer, Supprimer (confirmation). Lecture seule : Accéder + Consulter. La poignée ⠿ ne déclenche pas l'appui long. Après l'appui long, `preventDefault` sur `touchend` pour éviter le clic fantôme.
+- En haut d'une sous-timeline : lien « ↖ Sous-timeline de Parent › Événement ».
+- Ma timeline : bascule **Graphique avant Liste**.
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).

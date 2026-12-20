@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -54,8 +55,16 @@ import {
 // Ce qui est ouvert dans le volet du bas.
 type Volet =
   | { type: "evenement"; evenement: Evenement | null; position: number }
+  | { type: "menu"; evenement: Evenement } // appui long sur un événement
+  | { type: "fiche"; evenement: Evenement } // « Consulter »
+  | { type: "supprimer"; evenement: Evenement }
   | { type: "timeline" }
   | null;
+
+// Une timeline qui part d'un événement (sous-timeline).
+export type SousTimeline = { id: string; title: string; parent_event_id: string };
+// Pour une sous-timeline : d'où elle part.
+export type Parent = { timelineId: string; timelineTitre: string; evenementTitre: string };
 
 export function Editeur({
   timelineInitiale,
@@ -64,6 +73,8 @@ export function Editeur({
   userId,
   estMaVie,
   lectureSeule,
+  sousTimelines,
+  parent,
   nomAuteur,
 }: {
   timelineInitiale: Timeline;
@@ -72,6 +83,8 @@ export function Editeur({
   userId: string;
   estMaVie: boolean;
   lectureSeule: boolean; // timeline partagée par quelqu'un d'autre
+  sousTimelines: SousTimeline[];
+  parent: Parent | null;
   nomAuteur: string | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
@@ -85,6 +98,15 @@ export function Editeur({
 
   // Images de chaque événement, dans l'ordre.
   const imagesDe = (id: string) => images.filter((i) => i.event_id === id).sort((a, b) => a.position - b.position);
+  // Sous-timelines de chaque événement.
+  const sousDe = (id: string) => sousTimelines.filter((t) => t.parent_event_id === id);
+
+  // Clic simple : ouvre la sous-timeline s'il y en a une (le menu s'il y en a plusieurs), sinon rien.
+  function clicSimple(e: Evenement) {
+    const sous = sousDe(e.id);
+    if (sous.length === 1) router.push(`/t/${sous[0].id}`);
+    else if (sous.length > 1) setVolet({ type: "menu", evenement: e });
+  }
 
   const tries = trier(evenements, timeline.kind);
   const c = couleur(timeline.color);
@@ -248,6 +270,12 @@ export function Editeur({
     <>
       <header className="flex flex-col gap-3">
         <BoutonRetour secours={lectureSeule ? `/communaute/${timeline.owner_id}` : "/"}>Retour</BoutonRetour>
+        {parent && (
+          <Link href={`/t/${parent.timelineId}`} className="self-start text-sm text-slate-400">
+            ↖ Sous-timeline de <span className="text-slate-200">{parent.timelineTitre}</span> ›{" "}
+            <span className="text-slate-200">{parent.evenementTitre}</span>
+          </Link>
+        )}
         {lectureSeule ? (
           <div className="flex flex-col items-start gap-1">
             <h1 className="text-2xl font-semibold">{timeline.title}</h1>
@@ -312,8 +340,10 @@ export function Editeur({
                   deplacable={!lectureSeule && timeline.kind === "fiction" && tries.length > 1}
                   modifiable={!lectureSeule}
                   images={imagesDe(e.id)}
+                  sous={sousDe(e.id)}
                   onVoirImages={() => setVisionneuse({ images: imagesDe(e.id), index: 0 })}
-                  onOuvrir={() => setVolet({ type: "evenement", evenement: e, position: e.position })}
+                  onClic={() => clicSimple(e)}
+                  onAppuiLong={() => setVolet({ type: "menu", evenement: e })}
                   onInserer={() => setVolet({ type: "evenement", evenement: null, position: positionApres(i) })}
                 />
               ))}
@@ -341,6 +371,55 @@ export function Editeur({
               : undefined
           }
         />
+      )}
+
+      {volet?.type === "menu" && (
+        <MenuEvenement
+          evenement={volet.evenement}
+          sous={sousDe(volet.evenement.id)}
+          modifiable={!lectureSeule}
+          onFermer={() => setVolet(null)}
+          onAcceder={(id) => router.push(`/t/${id}`)}
+          onCreerSous={() => router.push(`/nouvelle?parent=${volet.evenement.id}`)}
+          onConsulter={() => setVolet({ type: "fiche", evenement: volet.evenement })}
+          onEditer={() => setVolet({ type: "evenement", evenement: volet.evenement, position: volet.evenement.position })}
+          onSupprimer={() => setVolet({ type: "supprimer", evenement: volet.evenement })}
+        />
+      )}
+
+      {volet?.type === "fiche" && (
+        <FicheEvenement
+          evenement={volet.evenement}
+          couleurTimeline={timeline.color}
+          images={imagesDe(volet.evenement.id)}
+          sous={sousDe(volet.evenement.id)}
+          modifiable={!lectureSeule}
+          onFermer={() => setVolet(null)}
+          onVoirImage={(index) => setVisionneuse({ images: imagesDe(volet.evenement.id), index })}
+          onEditer={() => setVolet({ type: "evenement", evenement: volet.evenement, position: volet.evenement.position })}
+        />
+      )}
+
+      {volet?.type === "supprimer" && (
+        <VoletBas titre={`Supprimer « ${volet.evenement.title} » ?`} onFermer={() => setVolet(null)}>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-slate-300">
+              C&apos;est définitif{imagesDe(volet.evenement.id).length > 0 && ", ses images seront effacées aussi"}.
+              {sousDe(volet.evenement.id).length > 0 &&
+                " Sa sous-timeline n'est pas supprimée : elle devient simplement une timeline indépendante."}
+            </p>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setVolet(null)} className="bouton-secondaire flex-1">
+                Non
+              </button>
+              <BoutonConfirmer
+                onConfirmer={async () => {
+                  if (await supprimerEvenement(volet.evenement)) setVolet(null);
+                }}
+              />
+            </div>
+          </div>
+        </VoletBas>
       )}
 
       {visionneuse && (
@@ -375,8 +454,10 @@ function ElementFrise({
   deplacable,
   modifiable,
   images,
+  sous,
   onVoirImages,
-  onOuvrir,
+  onClic,
+  onAppuiLong,
   onInserer,
 }: {
   evenement: Evenement;
@@ -385,10 +466,13 @@ function ElementFrise({
   deplacable: boolean;
   modifiable: boolean;
   images: ImageEvenement[];
+  sous: SousTimeline[];
   onVoirImages: () => void;
-  onOuvrir: () => void;
+  onClic: () => void;
+  onAppuiLong: () => void;
   onInserer: () => void;
 }) {
+  const appuiLong = useAppuiLong(onAppuiLong);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: e.id,
     disabled: !deplacable,
@@ -411,7 +495,8 @@ function ElementFrise({
           }`}
         />
         <div
-          className={`ml-9 flex w-full flex-col gap-3 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 md:ml-0 ${
+          {...appuiLong}
+          className={`ml-9 flex w-full select-none flex-col gap-3 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 transition-transform [-webkit-touch-callout:none] active:scale-[0.99] md:ml-0 ${
             isDragging ? "shadow-2xl shadow-black/60 ring-1 ring-violet-400" : ""
           }`}
         >
@@ -423,7 +508,7 @@ function ElementFrise({
               className="relative -mx-1 -mt-1 overflow-hidden rounded-xl"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- lien temporaire du stockage privé */}
-              <img src={images[0].url} alt="" loading="lazy" className="aspect-video w-full bg-slate-800 object-cover" />
+              <img src={images[0].url} alt="" loading="lazy" draggable={false} className="aspect-video w-full bg-slate-800 object-cover" />
               {images.length > 1 && (
                 <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-semibold">
                   +{images.length - 1}
@@ -432,12 +517,24 @@ function ElementFrise({
             </button>
           )}
           <div className="flex items-start gap-2">
-          <button type="button" onClick={onOuvrir} disabled={!modifiable} className="flex flex-1 flex-col items-start gap-1 text-left">
+          <button
+            type="button"
+            onClick={onClic}
+            aria-label={sous.length ? `Ouvrir la sous-timeline de « ${e.title} »` : undefined}
+            className={`flex flex-1 flex-col items-start gap-1 text-left ${sous.length ? "" : "cursor-default"}`}
+          >
             {date && <span className={`text-sm font-medium ${ce.texte}`}>{date}</span>}
             <span className="font-semibold">{e.title}</span>
             {e.description && <span className="whitespace-pre-line text-sm text-slate-300">{e.description}</span>}
+            {sous.length > 0 && (
+              <span className={`mt-1 rounded-full border ${ce.bord} px-2.5 py-0.5 text-xs text-slate-200`}>
+                ↳ {sous.length === 1 ? sous[0].title : `${sous.length} sous-timelines`} ›
+              </span>
+            )}
           </button>
           {deplacable && (
+            // La poignée ne déclenche pas l'appui long (elle sert à glisser).
+            <span onPointerDown={(ev) => ev.stopPropagation()} onContextMenu={(ev) => ev.stopPropagation()} className="contents">
             <button
               type="button"
               ref={setActivatorNodeRef}
@@ -448,6 +545,7 @@ function ElementFrise({
             >
               ⠿
             </button>
+            </span>
           )}
           </div>
         </div>
@@ -1073,5 +1171,220 @@ function Visionneuse({ images, depart, onFermer }: { images: ImageEvenement[]; d
         )}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Appui long (téléphone) ou clic droit (ordinateur) sur un événement.
+// Après un appui long, le clic qui suit (au relâchement) est ignoré.
+// ---------------------------------------------------------------------
+function useAppuiLong(action: () => void, delai = 500) {
+  const minuteur = useRef<number | null>(null);
+  const depart = useRef<{ x: number; y: number } | null>(null);
+  const declenche = useRef(false);
+  const actionRef = useRef(action);
+  useEffect(() => {
+    actionRef.current = action;
+  });
+
+  function arreter() {
+    if (minuteur.current !== null) window.clearTimeout(minuteur.current);
+    minuteur.current = null;
+  }
+  function lancer() {
+    declenche.current = true;
+    arreter();
+    navigator.vibrate?.(10);
+    actionRef.current();
+  }
+
+  return {
+    onPointerDown(ev: React.PointerEvent) {
+      if (ev.button !== 0) return;
+      declenche.current = false;
+      depart.current = { x: ev.clientX, y: ev.clientY };
+      arreter();
+      minuteur.current = window.setTimeout(lancer, delai);
+    },
+    onPointerMove(ev: React.PointerEvent) {
+      // Le doigt bouge (on fait défiler) : ce n'est pas un appui long.
+      if (depart.current && Math.hypot(ev.clientX - depart.current.x, ev.clientY - depart.current.y) > 10) arreter();
+    },
+    onPointerUp: arreter,
+    onPointerCancel: arreter,
+    onTouchEnd(ev: React.TouchEvent) {
+      // Après un appui long, le navigateur ne doit pas « cliquer » au relâchement
+      // (sinon le clic tomberait sur le menu qui vient de s'ouvrir).
+      if (declenche.current && ev.cancelable) ev.preventDefault();
+    },
+    onPointerLeave: arreter,
+    onContextMenu(ev: React.MouseEvent) {
+      ev.preventDefault();
+      if (!declenche.current) lancer();
+    },
+    onClickCapture(ev: React.MouseEvent) {
+      if (declenche.current) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        declenche.current = false;
+      }
+    },
+  };
+}
+
+function BoutonMenu({ onClick, danger, children }: { onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left active:bg-slate-800 ${
+        danger ? "text-red-300" : "text-slate-100"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// Menu de l'appui long : Accéder / Consulter / Éditer / Supprimer.
+function MenuEvenement({
+  evenement: e,
+  sous,
+  modifiable,
+  onFermer,
+  onAcceder,
+  onCreerSous,
+  onConsulter,
+  onEditer,
+  onSupprimer,
+}: {
+  evenement: Evenement;
+  sous: SousTimeline[];
+  modifiable: boolean;
+  onFermer: () => void;
+  onAcceder: (id: string) => void;
+  onCreerSous: () => void;
+  onConsulter: () => void;
+  onEditer: () => void;
+  onSupprimer: () => void;
+}) {
+  return (
+    <VoletBas titre={e.title} onFermer={onFermer}>
+      <div className="-mx-2 flex flex-col divide-y divide-slate-800">
+        {sous.map((t) => (
+          <BoutonMenu key={t.id} onClick={() => onAcceder(t.id)}>
+            <span aria-hidden>↳</span> Accéder à la timeline « {sous.length === 1 ? e.title : t.title} »
+          </BoutonMenu>
+        ))}
+        {sous.length === 0 && modifiable && (
+          <BoutonMenu onClick={onCreerSous}>
+            <span aria-hidden>＋</span> Créer une sous-timeline
+          </BoutonMenu>
+        )}
+        <BoutonMenu onClick={onConsulter}>
+          <span aria-hidden>👁</span> Consulter
+        </BoutonMenu>
+        {modifiable && (
+          <>
+            <BoutonMenu onClick={onEditer}>
+              <span aria-hidden>✎</span> Éditer
+            </BoutonMenu>
+            <BoutonMenu onClick={onSupprimer} danger>
+              <span aria-hidden>🗑</span> Supprimer
+            </BoutonMenu>
+          </>
+        )}
+      </div>
+    </VoletBas>
+  );
+}
+
+// « Consulter » : la fiche complète de l'événement.
+function FicheEvenement({
+  evenement: e,
+  couleurTimeline,
+  images,
+  sous,
+  modifiable,
+  onFermer,
+  onVoirImage,
+  onEditer,
+}: {
+  evenement: Evenement;
+  couleurTimeline: string;
+  images: ImageEvenement[];
+  sous: SousTimeline[];
+  modifiable: boolean;
+  onFermer: () => void;
+  onVoirImage: (index: number) => void;
+  onEditer: () => void;
+}) {
+  const ce = couleur(e.color, couleurTimeline);
+  const date = dateAffichee(e);
+  return (
+    <VoletBas titre={e.title} onFermer={onFermer}>
+      <div className="flex flex-col gap-4">
+        <p className={`text-sm font-medium ${ce.texte}`}>{date || "Sans date"}</p>
+        {e.description ? (
+          <p className="whitespace-pre-line text-slate-200">{e.description}</p>
+        ) : (
+          <p className="text-sm text-slate-500">Pas de description.</p>
+        )}
+        {images.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            {images.map((img, i) => (
+              <button
+                key={img.id}
+                type="button"
+                onClick={() => onVoirImage(i)}
+                aria-label={`Voir l'image ${i + 1}`}
+                className="overflow-hidden rounded-xl"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- lien temporaire du stockage privé */}
+                <img src={img.url} alt="" loading="lazy" className="aspect-square w-full bg-slate-800 object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+        {sous.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <span className="text-sm text-slate-400">Sous-timeline{sous.length > 1 && "s"}</span>
+            {sous.map((t) => (
+              <Link key={t.id} href={`/t/${t.id}`} className={`rounded-xl border-l-4 ${ce.bord} bg-slate-800/60 px-4 py-3`}>
+                ↳ {t.title} ›
+              </Link>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-3">
+          <button type="button" onClick={onFermer} className="bouton-secondaire flex-1">
+            Fermer
+          </button>
+          {modifiable && (
+            <button type="button" onClick={onEditer} className="bouton-principal flex-1">
+              ✎ Éditer
+            </button>
+          )}
+        </div>
+      </div>
+    </VoletBas>
+  );
+}
+
+function BoutonConfirmer({ onConfirmer }: { onConfirmer: () => Promise<unknown> }) {
+  const [enCours, setEnCours] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={enCours}
+      onClick={async () => {
+        setEnCours(true);
+        await onConfirmer();
+        setEnCours(false);
+      }}
+      className="flex-1 rounded-xl bg-red-500 py-2 font-semibold text-white disabled:opacity-60"
+    >
+      {enCours ? "…" : "Oui, supprimer"}
+    </button>
   );
 }

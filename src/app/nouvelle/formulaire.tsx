@@ -6,7 +6,18 @@ import { creerTimeline, type EtatCreation } from "../actions";
 
 const etatInitial: EtatCreation = {};
 
-export function NouvelleTimeline({ ouvertParDefaut = false }: { ouvertParDefaut?: boolean }) {
+// Les événements que l'on peut choisir comme parent, groupés par timeline.
+export type GroupeParents = { titre: string; evenements: { id: string; libelle: string }[] };
+
+export function NouvelleTimeline({
+  ouvertParDefaut = false,
+  groupesParents = [],
+  parentParDefaut = "",
+}: {
+  ouvertParDefaut?: boolean;
+  groupesParents?: GroupeParents[];
+  parentParDefaut?: string;
+}) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(ouvertParDefaut);
   const [type, setType] = useState<"real" | "fiction">("real");
@@ -63,6 +74,25 @@ export function NouvelleTimeline({ ouvertParDefaut = false }: { ouvertParDefaut?
         <label className="flex items-center gap-3 text-sm">
           <input type="checkbox" name="rattacher" defaultChecked className="size-4 accent-violet-500" />
           Rattacher à ma timeline principale (Ma vie)
+        </label>
+      )}
+
+      {groupesParents.length > 0 && (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm text-slate-300">Sous-timeline d&apos;un événement ? (facultatif)</span>
+          <select name="parent" defaultValue={parentParDefaut} className="champ">
+            <option value="">Non, timeline indépendante</option>
+            {groupesParents.map((g, i) => (
+              <optgroup key={i} label={g.titre}>
+                {g.evenements.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.libelle}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <span className="text-xs text-slate-500">Toucher cet événement ouvrira directement cette nouvelle timeline.</span>
         </label>
       )}
 
