@@ -41,6 +41,12 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Affichage par liens temporaires (24 h) créés côté serveur au chargement de la page. Sur la frise : 1re image en grand + badge « +N » ; la toucher ouvre la visionneuse (précédente / suivante).
 - Dans le volet : vignettes, ✕ pour retirer, « Ajouter des images ». **Brouillon** : rien n'est envoyé ni effacé avant « Enregistrer ». Supprimer un événement ou une timeline efface aussi ses fichiers.
 
+## v0.5 (2026-12-20) : page profil « Ma vie » (branches)
+- Table `timeline_profiles` (nom affiché, `life_timeline_id`) + colonne `timeline_timelines.attached_to_life` (script `20261220110000_timeline_profil.sql`).
+- Page `/profil` (`src/app/profil/`) : nom, choix ou création de la timeline « Ma vie », grande frise **proportionnelle au temps** (zoom − / +). Les timelines vraies cochées « Rattacher à ma vie » (case dans le volet de la timeline) partent de la ligne de vie en **branches** (style GitKraken), du 1er au dernier événement daté. Couloirs calculés dans `src/lib/vie.ts`.
+- L'étiquette de chaque branche est en `position: sticky` dans un bloc aussi haut que la branche : elle reste collée sous la barre du haut tant que la branche est à l'écran (empilées par couloir). **Ne pas mettre d'`overflow` sur un parent**, sinon le sticky ne marche plus.
+- Les histoires inventées ne peuvent pas être des branches (pas de vraies dates).
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).

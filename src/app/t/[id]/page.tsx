@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { CHAMPS_EVENEMENT, CHAMPS_IMAGE, type Evenement, type ImageEvenement, type Timeline } from "@/lib/types";
+import { CHAMPS_EVENEMENT, CHAMPS_IMAGE, CHAMPS_TIMELINE, type Evenement, type ImageEvenement, type Timeline } from "@/lib/types";
 import { BUCKET_IMAGES, DUREE_LIEN_SECONDES } from "@/lib/images";
 import { Editeur } from "./editeur";
 
@@ -21,7 +21,7 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: timeline }, { data: evenements }] = await Promise.all([
     supabase
       .from("timeline_timelines")
-      .select("id, title, description, kind, color, created_at, updated_at")
+      .select(CHAMPS_TIMELINE)
       .eq("id", id)
       .maybeSingle(),
     supabase
@@ -43,11 +43,12 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
 
   // Images des événements, avec un lien temporaire pour les afficher (stockage privé).
   const ids = (evenements ?? []).map((e) => e.id);
-  const [{ data: lignesImages }, { data: session }] = await Promise.all([
+  const [{ data: lignesImages }, { data: session }, { data: profil }] = await Promise.all([
     ids.length
       ? supabase.from("timeline_event_images").select(CHAMPS_IMAGE).in("event_id", ids).order("position")
       : Promise.resolve({ data: [] as Omit<ImageEvenement, "url">[] }),
     supabase.auth.getClaims(),
+    supabase.from("timeline_profiles").select("life_timeline_id").maybeSingle(),
   ]);
   let images: ImageEvenement[] = [];
   if (lignesImages?.length) {
@@ -64,6 +65,7 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
       evenementsInitiaux={(evenements ?? []) as Evenement[]}
       imagesInitiales={images}
       userId={String(session?.claims?.sub ?? "")}
+      estMaVie={profil?.life_timeline_id === id}
     />
   );
 }

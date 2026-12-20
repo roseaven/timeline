@@ -36,6 +36,7 @@ import {
 import {
   CHAMPS_EVENEMENT,
   CHAMPS_IMAGE,
+  CHAMPS_TIMELINE,
   type Evenement,
   type ImageEvenement,
   type Precision,
@@ -61,11 +62,13 @@ export function Editeur({
   evenementsInitiaux,
   imagesInitiales,
   userId,
+  estMaVie,
 }: {
   timelineInitiale: Timeline;
   evenementsInitiaux: Evenement[];
   imagesInitiales: ImageEvenement[];
   userId: string;
+  estMaVie: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -200,7 +203,7 @@ export function Editeur({
     }
   }
 
-  async function enregistrerTimeline(valeurs: Pick<Timeline, "title" | "description" | "kind" | "color">) {
+  async function enregistrerTimeline(valeurs: ValeursTimeline) {
     setErreur(null);
     const { data, error } = await supabase
       .from("timeline_timelines")
@@ -209,9 +212,11 @@ export function Editeur({
         description: valeurs.description?.trim() || null,
         kind: valeurs.kind,
         color: valeurs.color,
+        // Seule une histoire vraie peut devenir une branche de « Ma vie ».
+        attached_to_life: valeurs.kind === "real" && !estMaVie && valeurs.attached_to_life,
       })
       .eq("id", timeline.id)
-      .select("id, title, description, kind, color, created_at, updated_at")
+      .select(CHAMPS_TIMELINE)
       .single();
     if (error || !data) {
       setErreur("L'enregistrement a échoué. Réessaie.");
@@ -330,6 +335,7 @@ export function Editeur({
       {volet?.type === "timeline" && (
         <VoletTimeline
           timeline={timeline}
+          estMaVie={estMaVie}
           onFermer={() => setVolet(null)}
           onEnregistrer={async (v) => {
             if (await enregistrerTimeline(v)) setVolet(null);
@@ -673,15 +679,19 @@ function VoletEvenement({
   );
 }
 
+type ValeursTimeline = Pick<Timeline, "title" | "description" | "kind" | "color" | "attached_to_life">;
+
 function VoletTimeline({
   timeline,
+  estMaVie,
   onFermer,
   onEnregistrer,
   onSupprimer,
 }: {
   timeline: Timeline;
+  estMaVie: boolean;
   onFermer: () => void;
-  onEnregistrer: (v: Pick<Timeline, "title" | "description" | "kind" | "color">) => Promise<void>;
+  onEnregistrer: (v: ValeursTimeline) => Promise<void>;
   onSupprimer: () => Promise<boolean>;
 }) {
   const [v, setV] = useState({
@@ -689,6 +699,7 @@ function VoletTimeline({
     description: timeline.description ?? "",
     kind: timeline.kind,
     color: timeline.color,
+    attached_to_life: timeline.attached_to_life,
   });
   const [enCours, setEnCours] = useState(false);
 
@@ -735,6 +746,29 @@ function VoletTimeline({
             ))}
           </div>
         </div>
+
+        {estMaVie ? (
+          <p className="rounded-xl bg-violet-500/10 px-3 py-2 text-sm text-violet-200">
+            👤 C&apos;est ta timeline « Ma vie » : les autres timelines s&apos;y rattachent comme des branches.
+          </p>
+        ) : (
+          v.kind === "real" && (
+            <label className="flex items-start gap-3 rounded-xl border border-slate-700 p-3 has-[:checked]:border-violet-400">
+              <input
+                type="checkbox"
+                checked={v.attached_to_life}
+                onChange={(e) => setV({ ...v, attached_to_life: e.target.checked })}
+                className="mt-1 size-4 accent-violet-500"
+              />
+              <span>
+                <span className="font-medium">Rattacher à ma vie</span>
+                <span className="block text-sm text-slate-400">
+                  Elle apparaît comme une branche sur ta page « Ma vie », du premier au dernier événement daté.
+                </span>
+              </span>
+            </label>
+          )
+        )}
 
         <div className="flex flex-col gap-1.5">
           <span className="text-sm text-slate-300">Couleur</span>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { couleur } from "@/lib/couleurs";
-import type { Timeline } from "@/lib/types";
+import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
 import { NouvelleTimeline } from "./nouvelle";
 import { seDeconnecter } from "./connexion/actions";
 
@@ -11,11 +11,16 @@ export default function Accueil() {
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">🕰️ Mes timelines</h1>
-        <form action={seDeconnecter}>
-          <button type="submit" className="text-sm text-slate-400 underline-offset-4 hover:underline">
-            Se déconnecter
-          </button>
-        </form>
+        <div className="flex items-center gap-4">
+          <Link href="/profil" className="rounded-full border border-slate-700 px-3 py-1.5 text-sm active:bg-slate-800">
+            👤 Ma vie
+          </Link>
+          <form action={seDeconnecter}>
+            <button type="submit" className="text-sm text-slate-400 underline-offset-4 hover:underline">
+              Déconnexion
+            </button>
+          </form>
+        </div>
       </header>
 
       <NouvelleTimeline />
@@ -31,7 +36,7 @@ async function Liste() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("timeline_timelines")
-    .select("id, title, description, kind, color, created_at, updated_at, timeline_events(count)")
+    .select(`${CHAMPS_TIMELINE}, timeline_events(count)`)
     .order("updated_at", { ascending: false });
 
   if (error) {
