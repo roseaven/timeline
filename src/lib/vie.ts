@@ -14,19 +14,24 @@ export type Branche = BrancheBrute & { debut: number; fin: number; couloir: numb
 // Durée minimale affichée pour une branche d'un seul jour (en années).
 const DUREE_MIN = 0.25;
 
-// Chaque branche prend le premier couloir libre à sa date de départ.
+// Calcule début et fin de chaque branche à partir de ses événements datés.
 export function placerBranches(brutes: BrancheBrute[]): Branche[] {
-  const triees = brutes
-    .filter((b) => b.points.length > 0)
-    .map((b) => {
-      const debut = Math.min(...b.points);
-      const fin = Math.max(debut + DUREE_MIN, Math.max(...b.points));
-      return { ...b, debut, fin };
-    })
-    .sort((a, b) => a.debut - b.debut || b.fin - a.fin);
+  return placerIntervalles(
+    brutes
+      .filter((b) => b.points.length > 0)
+      .map((b) => {
+        const debut = Math.min(...b.points);
+        const fin = Math.max(debut + DUREE_MIN, Math.max(...b.points));
+        return { ...b, debut, fin };
+      }),
+  );
+}
 
+// Chaque branche prend le premier couloir libre à sa date de départ.
+export function placerIntervalles<T extends { debut: number; fin: number }>(items: T[]): (T & { couloir: number })[] {
+  const tries = [...items].sort((a, b) => a.debut - b.debut || b.fin - a.fin);
   const finDesCouloirs: number[] = [];
-  return triees.map((b) => {
+  return tries.map((b) => {
     let couloir = finDesCouloirs.findIndex((fin) => fin < b.debut);
     if (couloir === -1) couloir = finDesCouloirs.length;
     finDesCouloirs[couloir] = b.fin + 0.1; // petit espace entre deux branches du même couloir

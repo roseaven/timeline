@@ -30,5 +30,5 @@ export async function choisirMaVie(formData: FormData) {
   }
   const { error } = await supabase.from("timeline_profiles").upsert({ life_timeline_id: id });
   if (error) redirect("/profil?erreur=1");
-  redirect("/profil");
+  redirect("/?vue=graphique");
 }

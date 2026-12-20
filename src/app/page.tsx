@@ -2,53 +2,56 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { couleur } from "@/lib/couleurs";
+import { chargerFrise } from "@/lib/donnees-frise";
 import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
 import { NouvelleTimeline } from "./nouvelle";
-import { seDeconnecter } from "./connexion/actions";
+import { OngletsVue } from "./onglets-vue";
+import { VueGraphique } from "./vue-graphique";
 
-export default function Accueil() {
+export default function MaTimeline({ searchParams }: PageProps<"/">) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">🕰️ Mes timelines</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/profil" className="rounded-full border border-slate-700 px-3 py-1.5 text-sm active:bg-slate-800">
-            👤 Ma vie
-          </Link>
-          <form action={seDeconnecter}>
-            <button type="submit" className="text-sm text-slate-400 underline-offset-4 hover:underline">
-              Déconnexion
-            </button>
-          </form>
-        </div>
-      </header>
-
-      <NouvelleTimeline />
-
-      <Suspense fallback={<p className="text-slate-400">Chargement…</p>}>
-        <Liste />
+    <main className="flex w-full flex-1 flex-col">
+      <Suspense fallback={<p className="px-4 py-6 text-slate-400">Chargement…</p>}>
+        <Contenu searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
+async function Contenu({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { vue, frise } = await searchParams;
+  if (vue === "graphique") {
+    const donnees = await chargerFrise();
+    return <VueGraphique donnees={donnees} frise={frise === "inventees" ? "inventees" : "vie"} />;
+  }
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-5">
+      <OngletsVue vue="liste" />
+      <NouvelleTimeline />
+      <Liste />
+    </div>
+  );
+}
+
 async function Liste() {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("timeline_timelines")
-    .select(`${CHAMPS_TIMELINE}, timeline_events(count)`)
-    .order("updated_at", { ascending: false });
+  const [{ data, error }, { data: profil }] = await Promise.all([
+    supabase
+      .from("timeline_timelines")
+      .select(`${CHAMPS_TIMELINE}, timeline_events(count)`)
+      .order("updated_at", { ascending: false }),
+    supabase.from("timeline_profiles").select("life_timeline_id").maybeSingle(),
+  ]);
 
   if (error) {
     return (
       <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
-        Impossible de charger tes timelines. As-tu bien lancé le script SQL dans Supabase ?
+        Impossible de charger tes timelines. Recharge la page dans un instant.
       </p>
     );
   }
 
   const timelines = (data ?? []) as (Timeline & { timeline_events: { count: number }[] })[];
-
   if (timelines.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-slate-700 px-4 py-10 text-center text-slate-400">
@@ -59,25 +62,42 @@ async function Liste() {
     );
   }
 
+  const sections = [
+    { titre: "Histoires vraies", liste: timelines.filter((t) => t.kind === "real") },
+    { titre: "Histoires inventées", liste: timelines.filter((t) => t.kind === "fiction") },
+  ].filter((s) => s.liste.length > 0);
+
   return (
-    <ul className="flex flex-col gap-3">
-      {timelines.map((t) => {
-        const c = couleur(t.color);
-        const nb = t.timeline_events[0]?.count ?? 0;
-        return (
-          <li key={t.id}>
-            <Link
-              href={`/t/${t.id}`}
-              className={`flex flex-col gap-1 rounded-2xl border-l-4 ${c.bord} bg-slate-900/70 px-4 py-3 active:bg-slate-800`}
-            >
-              <span className="font-semibold">{t.title}</span>
-              <span className="text-sm text-slate-400">
-                {t.kind === "fiction" ? "Histoire inventée" : "Histoire vraie"} · {nb} événement{nb > 1 ? "s" : ""}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-6">
+      {sections.map((s) => (
+        <section key={s.titre} className="flex flex-col gap-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">{s.titre}</h2>
+          <ul className="flex flex-col gap-3">
+            {s.liste.map((t) => {
+              const c = couleur(t.color);
+              const nb = t.timeline_events[0]?.count ?? 0;
+              const maVie = t.id === profil?.life_timeline_id;
+              return (
+                <li key={t.id}>
+                  <Link
+                    href={`/t/${t.id}`}
+                    className={`flex flex-col gap-1 rounded-2xl border-l-4 ${c.bord} bg-slate-900/70 px-4 py-3 active:bg-slate-800`}
+                  >
+                    <span className="flex items-center gap-2 font-semibold">
+                      {t.title}
+                      {maVie && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-xs text-violet-200">Ma vie</span>}
+                      {!maVie && t.attached_to_life && <span className="text-xs text-slate-500">⑂ rattachée</span>}
+                    </span>
+                    <span className="text-sm text-slate-400">
+                      {nb} événement{nb > 1 ? "s" : ""}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
