@@ -22,7 +22,7 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
     supabase.from("timeline_profiles").select("display_name").eq("user_id", id).maybeSingle(),
     supabase
       .from("timeline_timelines")
-      .select("id, title, description, kind, color, timeline_events(count)")
+      .select("id, title, description, kind, color, timeline_events!timeline_events_timeline_id_fkey(count)")
       .eq("owner_id", id)
       .eq("shared", true)
       .order("updated_at", { ascending: false }),

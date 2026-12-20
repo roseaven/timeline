@@ -66,7 +66,7 @@ async function Liste({ type }: { type: "reelles" | "inventees" }) {
   const [{ data, error }, { data: profil }] = await Promise.all([
     supabase
       .from("timeline_timelines")
-      .select(`${CHAMPS_TIMELINE}, timeline_events(count)`)
+      .select(`${CHAMPS_TIMELINE}, timeline_events!timeline_events_timeline_id_fkey(count)`)
       .eq("owner_id", moi)
       .order("title"),
     supabase.from("timeline_profiles").select("life_timeline_id").eq("user_id", moi).maybeSingle(),
