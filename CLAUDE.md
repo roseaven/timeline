@@ -49,7 +49,8 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 
 ## v0.6 (2026-12-20) : version mobile, menu du bas
 - **Priorité au mobile.** Menu fixe en bas (`src/components/barre-nav.tsx`) : **Ma timeline** (`/`) · **Communauté** (`/communaute`) · **Profil** (`/profil`).
-- Ma timeline : bascule **Liste** (histoires vraies / inventées) ↔ **Graphique** (`/?vue=graphique`). Graphique = `src/app/vue-graphique.tsx` : « Ma vie » (ligne de vie + branches) et, en **glissant le doigt vers la gauche** (ou onglet « Inventées », `&frise=inventees`), la **fausse ligne de vie** (pointillés) d'où partent les histoires inventées, une après l'autre, longueur selon le nombre d'événements. Ordre = `timeline_timelines.fiction_position` (vide = date de création), modifiable par glisser-déposer dans le volet « ↕ Ordre » (script `20261220120000_timeline_ordre_inventees.sql`).
+- Ma timeline : bascule **Liste** (histoires vraies / inventées) ↔ **Graphique** (`/`, vue par défaut sur « Ma vie » depuis le 20/12 ; liste sur `/?vue=liste`). Graphique = `src/app/vue-graphique.tsx` : « Ma vie » (ligne de vie + branches) et, en **glissant le doigt vers la gauche** (ou onglet « Inventées », `/?frise=inventees`), la **fausse ligne de vie** (pointillés) d'où partent les histoires inventées, une après l'autre, longueur selon le nombre d'événements. Ordre = `timeline_timelines.fiction_position` (vide = date de création), modifiable par glisser-déposer dans le volet « ↕ Ordre » (script `20261220120000_timeline_ordre_inventees.sql`).
+- Bouton rond « + » (Nouvelle timeline) à côté du titre « Ma timeline » → page `/nouvelle`.
 - Composant générique `src/components/frise-branches.tsx` (ligne principale + branches + étiquettes collantes) ; données chargées par `src/lib/donnees-frise.ts`.
 - Profil : nom, choix de la timeline « Ma vie », déconnexion, lien Backoffice (admin).
 

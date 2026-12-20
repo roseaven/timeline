@@ -4,7 +4,6 @@ import { createClient, monId } from "@/lib/supabase/server";
 import { couleur } from "@/lib/couleurs";
 import { chargerFrise } from "@/lib/donnees-frise";
 import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
-import { NouvelleTimeline } from "./nouvelle";
 import { OngletsVue } from "./onglets-vue";
 import { VueGraphique } from "./vue-graphique";
 
@@ -20,14 +19,14 @@ export default function MaTimeline({ searchParams }: PageProps<"/">) {
 
 async function Contenu({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { vue, frise } = await searchParams;
-  if (vue === "graphique") {
+  // Vue par défaut : Graphique, sur « Ma vie ». La liste est sur /?vue=liste.
+  if (vue !== "liste") {
     const donnees = await chargerFrise();
     return <VueGraphique donnees={donnees} frise={frise === "inventees" ? "inventees" : "vie"} />;
   }
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-5">
       <OngletsVue vue="liste" />
-      <NouvelleTimeline />
       <Liste />
     </div>
   );

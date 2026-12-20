@@ -32,7 +32,7 @@ export function VueGraphique({ donnees, frise: friseDepart }: { donnees: Donnees
 
   function changer(f: "vie" | "inventees") {
     setFrise(f);
-    window.history.replaceState(null, "", f === "vie" ? "/?vue=graphique" : "/?vue=graphique&frise=inventees");
+    window.history.replaceState(null, "", f === "vie" ? "/" : "/?frise=inventees");
     window.scrollTo({ top: 0 });
   }
 

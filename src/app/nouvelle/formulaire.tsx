@@ -1,12 +1,14 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { creerTimeline, type EtatCreation } from "./actions";
+import { useRouter } from "next/navigation";
+import { creerTimeline, type EtatCreation } from "../actions";
 
 const etatInitial: EtatCreation = {};
 
-export function NouvelleTimeline() {
-  const [ouvert, setOuvert] = useState(false);
+export function NouvelleTimeline({ ouvertParDefaut = false }: { ouvertParDefaut?: boolean }) {
+  const router = useRouter();
+  const [ouvert, setOuvert] = useState(ouvertParDefaut);
   const [type, setType] = useState<"real" | "fiction">("real");
   const [etat, action, enCours] = useActionState(creerTimeline, etatInitial);
 
@@ -71,7 +73,7 @@ export function NouvelleTimeline() {
       )}
 
       <div className="flex gap-3">
-        <button type="button" onClick={() => setOuvert(false)} className="bouton-secondaire flex-1">
+        <button type="button" onClick={() => (ouvertParDefaut ? router.back() : setOuvert(false))} className="bouton-secondaire flex-1">
           Annuler
         </button>
         <button type="submit" disabled={enCours} className="bouton-principal flex-1">
