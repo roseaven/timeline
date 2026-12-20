@@ -9,7 +9,12 @@ export function BoutonGoogle() {
   const [erreur, setErreur] = useState<string | null>(null);
   const code = useSearchParams().get("erreur");
   const message =
-    erreur ?? (code ? "Connexion Google refusée. Seuls les comptes existants peuvent entrer." : null);
+    erreur ??
+    (code === "lien"
+      ? "Ce lien d'invitation a expiré ou a déjà servi. Demande-en un nouveau."
+      : code
+        ? "Connexion Google refusée. Seuls les comptes existants peuvent entrer."
+        : null);
 
   async function continuerAvecGoogle() {
     setEnCours(true);

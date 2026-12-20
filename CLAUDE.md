@@ -51,7 +51,7 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - **Priorité au mobile.** Menu fixe en bas (`src/components/barre-nav.tsx`) : **Ma timeline** (`/`) · **Communauté** (`/communaute`) · **Profil** (`/profil`).
 - Ma timeline : bascule **Liste** (histoires vraies / inventées) ↔ **Graphique** (`/?vue=graphique`). Graphique = `src/app/vue-graphique.tsx` : « Ma vie » (ligne de vie + branches) et, en **glissant le doigt vers la gauche** (ou onglet « Inventées », `&frise=inventees`), la **fausse ligne de vie** (pointillés) d'où partent les histoires inventées, une après l'autre, longueur selon le nombre d'événements. Ordre = `timeline_timelines.fiction_position` (vide = date de création), modifiable par glisser-déposer dans le volet « ↕ Ordre » (script `20261220120000_timeline_ordre_inventees.sql`).
 - Composant générique `src/components/frise-branches.tsx` (ligne principale + branches + étiquettes collantes) ; données chargées par `src/lib/donnees-frise.ts`.
-- Profil : nom, choix de la timeline « Ma vie », déconnexion. Backoffice admin : à venir.
+- Profil : nom, choix de la timeline « Ma vie », déconnexion, lien Backoffice (admin).
 
 ## v0.7 (2026-12-20) : Communauté
 - **Choix d'Athena** : les autres voient le **nom** (s'il est choisi dans Profil) et **seulement les timelines cochées « 👥 Partager avec la communauté »** (case dans le volet de la timeline), en **lecture seule**, avec événements et images. Colonne `timeline_timelines.shared` + politiques RLS de lecture (profils avec nom, timelines/événements/images partagés, fichiers du stockage dont le 2e dossier est une timeline partagée) : script `20261220130000_timeline_communaute.sql`.
@@ -60,6 +60,13 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 
 ## Rattachement par défaut (2026-12-20)
 - Demande d'Athena : **toute histoire vraie est rattachée à « Ma vie » par défaut**. À la création, case « Rattacher à ma timeline principale (Ma vie) » cochée (décochable). Les timelines vraies existantes ont été rattachées par le script **à usage unique** `20261220140000_timeline_rattachement_defaut.sql` (ne pas le relancer).
+
+## v0.8 (2026-12-20) : backoffice admin
+- Table `timeline_admins` (lecture de sa propre ligne seulement ; **modifiable uniquement depuis le SQL Editor**, jamais depuis l'appli) : script `20261220150000_timeline_admins.sql` (remplacer `TON_EMAIL_ICI` avant Run ; ne jamais committer l'e-mail).
+- `/admin` : liste de **tous les comptes** du projet Supabase (communs avec la Watchlist) avec nom Timeline, badge « utilise Timeline », dernière connexion ; **inviter** par e-mail → `auth.admin.generateLink({type:"invite"})` → lien à usage unique `/auth/confirm?...&next=/bienvenue` affiché pour qu'elle l'envoie elle-même (aucun e-mail automatique). Si la personne a déjà un compte (Watchlist) : message « elle peut se connecter directement ».
+- `/bienvenue` : l'invité choisit son nom + mot de passe.
+- Clé secrète : `SUPABASE_SECRET_KEY` (variable Vercel, serveur uniquement, `src/lib/supabase/admin.ts`) ; chaque action admin vérifie `estAdmin()` avant de l'utiliser.
+- **Pas de suppression de compte** dans le backoffice : un compte supprimé disparaîtrait aussi de la Watchlist.
 
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { createClient, monId } from "@/lib/supabase/server";
+import { estAdmin } from "@/lib/supabase/admin";
 import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
 import { seDeconnecter } from "../connexion/actions";
 import { choisirMaVie, enregistrerNom } from "./actions";
@@ -27,6 +29,7 @@ async function Contenu({ searchParams }: { searchParams: Promise<Record<string, 
     supabase.auth.getClaims(),
   ]);
   const vraies = (timelines ?? []) as Timeline[];
+  const admin = await estAdmin();
   const nom = profil?.display_name ?? "";
   const email = String(session?.claims?.email ?? "");
 
@@ -80,6 +83,13 @@ async function Contenu({ searchParams }: { searchParams: Promise<Record<string, 
           </button>
         </form>
       </section>
+
+      {admin && (
+        <Link href="/admin" className="bouton-secondaire flex items-center justify-between">
+          <span>🛠️ Backoffice : gérer les utilisateurs</span>
+          <span aria-hidden>›</span>
+        </Link>
+      )}
 
       <form action={seDeconnecter}>
         <button type="submit" className="bouton-secondaire w-full text-red-300">
