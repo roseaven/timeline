@@ -35,9 +35,14 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Manifeste `src/app/manifest.ts` + icônes dans `public/` (192, 512, maskable, apple-touch-icon) et `src/app/icon.png` (onglet). Dessin dans `scripts/generer-icones.mjs` (sharp) : relancer `node scripts/generer-icones.mjs` si on change le dessin.
 - iPhone : Safari → Partager → « Sur l'écran d'accueil ». Bande opaque derrière la barre d'état (layout).
 
+## v0.4 (2026-12-20) : images sur les événements
+- Jusqu'à 6 images par événement (`MAX_IMAGES_PAR_EVENEMENT`). Table `timeline_event_images` + espace de stockage **privé** `timeline-images` (Supabase Storage, gratuit jusqu'à 1 Go, partagé avec la Watchlist). Chemin : `<compte>/<timeline>/<événement>/<uuid>.jpg` ; les règles du stockage n'autorisent que le dossier du compte (script `20261220100000_timeline_images.sql`).
+- Les photos sont **réduites et compressées dans le navigateur** (1600 px max, JPEG 82 %, environ 200 à 400 Ko) avant l'envoi : `src/lib/images.ts`.
+- Affichage par liens temporaires (24 h) créés côté serveur au chargement de la page. Sur la frise : 1re image en grand + badge « +N » ; la toucher ouvre la visionneuse (précédente / suivante).
+- Dans le volet : vignettes, ✕ pour retirer, « Ajouter des images ». **Brouillon** : rien n'est envoyé ni effacé avant « Enregistrer ». Supprimer un événement ou une timeline efface aussi ses fichiers.
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
-- Images sur les événements (Supabase Storage).
 - Partage d'une timeline (lien public en lecture, ou collaboration).
 - Appli mobile native si besoin un jour.
 - Export (image / PDF).

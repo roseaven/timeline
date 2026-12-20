@@ -33,3 +33,14 @@ export type Evenement = {
 
 export const CHAMPS_EVENEMENT =
   "id, timeline_id, title, description, year, month, day, date_precision, circa, date_label, position, color, created_at";
+
+// Une image d'un événement. `url` est un lien temporaire (le stockage est privé).
+export type ImageEvenement = {
+  id: string;
+  event_id: string;
+  path: string;
+  position: number;
+  url: string;
+};
+
+export const CHAMPS_IMAGE = "id, event_id, path, position";

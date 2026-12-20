@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { CHAMPS_EVENEMENT, type Evenement, type Timeline } from "@/lib/types";
+import { CHAMPS_EVENEMENT, CHAMPS_IMAGE, type Evenement, type ImageEvenement, type Timeline } from "@/lib/types";
+import { BUCKET_IMAGES, DUREE_LIEN_SECONDES } from "@/lib/images";
 import { Editeur } from "./editeur";
 
 export default function PageTimeline({ params }: PageProps<"/t/[id]">) {
@@ -40,5 +41,29 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  return <Editeur timelineInitiale={timeline as Timeline} evenementsInitiaux={(evenements ?? []) as Evenement[]} />;
+  // Images des événements, avec un lien temporaire pour les afficher (stockage privé).
+  const ids = (evenements ?? []).map((e) => e.id);
+  const [{ data: lignesImages }, { data: session }] = await Promise.all([
+    ids.length
+      ? supabase.from("timeline_event_images").select(CHAMPS_IMAGE).in("event_id", ids).order("position")
+      : Promise.resolve({ data: [] as Omit<ImageEvenement, "url">[] }),
+    supabase.auth.getClaims(),
+  ]);
+  let images: ImageEvenement[] = [];
+  if (lignesImages?.length) {
+    const { data: liens } = await supabase.storage
+      .from(BUCKET_IMAGES)
+      .createSignedUrls(lignesImages.map((i) => i.path), DUREE_LIEN_SECONDES);
+    const urlDe = new Map((liens ?? []).map((l) => [l.path, l.signedUrl]));
+    images = lignesImages.map((i) => ({ ...i, url: urlDe.get(i.path) ?? "" }));
+  }
+
+  return (
+    <Editeur
+      timelineInitiale={timeline as Timeline}
+      evenementsInitiaux={(evenements ?? []) as Evenement[]}
+      imagesInitiales={images}
+      userId={String(session?.claims?.sub ?? "")}
+    />
+  );
 }

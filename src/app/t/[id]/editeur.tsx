@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { COULEURS, couleur, type Couleur } from "@/lib/couleurs";
 import {
@@ -33,7 +33,22 @@ import {
   type ColonnesDate,
   type SaisieDate,
 } from "@/lib/dates";
-import { CHAMPS_EVENEMENT, type Evenement, type Precision, type Timeline, type TypeTimeline } from "@/lib/types";
+import {
+  CHAMPS_EVENEMENT,
+  CHAMPS_IMAGE,
+  type Evenement,
+  type ImageEvenement,
+  type Precision,
+  type Timeline,
+  type TypeTimeline,
+} from "@/lib/types";
+import {
+  BUCKET_IMAGES,
+  DUREE_LIEN_SECONDES,
+  MAX_IMAGES_PAR_EVENEMENT,
+  cheminImage,
+  compresser,
+} from "@/lib/images";
 
 // Ce qui est ouvert dans le volet du bas.
 type Volet =
@@ -44,9 +59,13 @@ type Volet =
 export function Editeur({
   timelineInitiale,
   evenementsInitiaux,
+  imagesInitiales,
+  userId,
 }: {
   timelineInitiale: Timeline;
   evenementsInitiaux: Evenement[];
+  imagesInitiales: ImageEvenement[];
+  userId: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -54,6 +73,11 @@ export function Editeur({
   const [evenements, setEvenements] = useState(evenementsInitiaux);
   const [volet, setVolet] = useState<Volet>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [images, setImages] = useState(imagesInitiales);
+  const [visionneuse, setVisionneuse] = useState<{ images: ImageEvenement[]; index: number } | null>(null);
+
+  // Images de chaque événement, dans l'ordre.
+  const imagesDe = (id: string) => images.filter((i) => i.event_id === id).sort((a, b) => a.position - b.position);
 
   const tries = trier(evenements, timeline.kind);
   const c = couleur(timeline.color);
@@ -88,17 +112,63 @@ export function Editeur({
     setEvenements((liste) =>
       existant ? liste.map((e) => (e.id === existant.id ? (data as Evenement) : e)) : [...liste, data as Evenement],
     );
-    return true;
+    return enregistrerImages((data as Evenement).id, valeurs.images);
+  }
+
+  // Applique le brouillon d'images du volet : retire celles qu'on a enlevées,
+  // puis compresse et envoie les nouvelles.
+  async function enregistrerImages(eventId: string, brouillon: BrouillonImages) {
+    let ok = true;
+    if (brouillon.aRetirer.length) {
+      const chemins = brouillon.aRetirer.map((i) => i.path);
+      const { error } = await supabase.from("timeline_event_images").delete().in("id", brouillon.aRetirer.map((i) => i.id));
+      if (error) ok = false;
+      else {
+        await supabase.storage.from(BUCKET_IMAGES).remove(chemins);
+        setImages((liste) => liste.filter((i) => !chemins.includes(i.path)));
+      }
+    }
+    let position = Math.max(0, ...brouillon.gardees.map((i) => i.position));
+    for (const fichier of brouillon.aAjouter) {
+      try {
+        const blob = await compresser(fichier.fichier);
+        const chemin = cheminImage(userId, timeline.id, eventId);
+        const envoi = await supabase.storage
+          .from(BUCKET_IMAGES)
+          .upload(chemin, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+        if (envoi.error) throw envoi.error;
+        position += 1;
+        const { data, error } = await supabase
+          .from("timeline_event_images")
+          .insert({ event_id: eventId, path: chemin, position })
+          .select(CHAMPS_IMAGE)
+          .single();
+        if (error || !data) {
+          await supabase.storage.from(BUCKET_IMAGES).remove([chemin]);
+          throw error;
+        }
+        const lien = await supabase.storage.from(BUCKET_IMAGES).createSignedUrl(chemin, DUREE_LIEN_SECONDES);
+        setImages((liste) => [...liste, { ...(data as Omit<ImageEvenement, "url">), url: lien.data?.signedUrl ?? "" }]);
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) setErreur("Certaines images n'ont pas pu être enregistrées. Réessaie (connexion ou photo trop lourde ?).");
+    return ok;
   }
 
   async function supprimerEvenement(e: Evenement) {
     setErreur(null);
+    const chemins = imagesDe(e.id).map((i) => i.path);
     const { error } = await supabase.from("timeline_events").delete().eq("id", e.id);
     if (error) {
       setErreur("La suppression a échoué. Réessaie.");
       return false;
     }
+    // Les lignes d'images partent avec l'événement ; on efface aussi les fichiers.
+    if (chemins.length) await supabase.storage.from(BUCKET_IMAGES).remove(chemins);
     setEvenements((liste) => liste.filter((x) => x.id !== e.id));
+    setImages((liste) => liste.filter((i) => i.event_id !== e.id));
     return true;
   }
 
@@ -152,11 +222,13 @@ export function Editeur({
   }
 
   async function supprimerTimeline() {
+    const chemins = images.map((i) => i.path);
     const { error } = await supabase.from("timeline_timelines").delete().eq("id", timeline.id);
     if (error) {
       setErreur("La suppression a échoué. Réessaie.");
       return false;
     }
+    if (chemins.length) await supabase.storage.from(BUCKET_IMAGES).remove(chemins);
     router.push("/");
     router.refresh();
     return true;
@@ -215,6 +287,8 @@ export function Editeur({
                   gauche={i % 2 === 0}
                   couleurTimeline={timeline.color}
                   deplacable={timeline.kind === "fiction" && tries.length > 1}
+                  images={imagesDe(e.id)}
+                  onVoirImages={() => setVisionneuse({ images: imagesDe(e.id), index: 0 })}
                   onOuvrir={() => setVolet({ type: "evenement", evenement: e, position: e.position })}
                   onInserer={() => setVolet({ type: "evenement", evenement: null, position: positionApres(i) })}
                 />
@@ -230,6 +304,7 @@ export function Editeur({
           evenement={volet.evenement}
           type={timeline.kind}
           couleurTimeline={timeline.color}
+          imagesExistantes={volet.evenement ? imagesDe(volet.evenement.id) : []}
           onFermer={() => setVolet(null)}
           onEnregistrer={async (v) => {
             if (await enregistrerEvenement(v, volet.evenement, volet.position)) setVolet(null);
@@ -241,6 +316,14 @@ export function Editeur({
                 }
               : undefined
           }
+        />
+      )}
+
+      {visionneuse && (
+        <Visionneuse
+          images={visionneuse.images}
+          depart={visionneuse.index}
+          onFermer={() => setVisionneuse(null)}
         />
       )}
 
@@ -265,6 +348,8 @@ function ElementFrise({
   gauche,
   couleurTimeline,
   deplacable,
+  images,
+  onVoirImages,
   onOuvrir,
   onInserer,
 }: {
@@ -272,6 +357,8 @@ function ElementFrise({
   gauche: boolean;
   couleurTimeline: string;
   deplacable: boolean;
+  images: ImageEvenement[];
+  onVoirImages: () => void;
   onOuvrir: () => void;
   onInserer: () => void;
 }) {
@@ -297,10 +384,27 @@ function ElementFrise({
           }`}
         />
         <div
-          className={`ml-9 flex w-full items-start gap-2 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 md:ml-0 ${
+          className={`ml-9 flex w-full flex-col gap-3 rounded-2xl border-l-4 ${ce.bord} bg-slate-900/80 p-4 md:ml-0 ${
             isDragging ? "shadow-2xl shadow-black/60 ring-1 ring-violet-400" : ""
           }`}
         >
+          {images[0] && (
+            <button
+              type="button"
+              onClick={onVoirImages}
+              aria-label={`Voir ${images.length > 1 ? `les ${images.length} images` : "l'image"} de « ${e.title} »`}
+              className="relative -mx-1 -mt-1 overflow-hidden rounded-xl"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- lien temporaire du stockage privé */}
+              <img src={images[0].url} alt="" loading="lazy" className="aspect-video w-full bg-slate-800 object-cover" />
+              {images.length > 1 && (
+                <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-semibold">
+                  +{images.length - 1}
+                </span>
+              )}
+            </button>
+          )}
+          <div className="flex items-start gap-2">
           <button type="button" onClick={onOuvrir} className="flex flex-1 flex-col items-start gap-1 text-left">
             {date && <span className={`text-sm font-medium ${ce.texte}`}>{date}</span>}
             <span className="font-semibold">{e.title}</span>
@@ -318,6 +422,7 @@ function ElementFrise({
               ⠿
             </button>
           )}
+          </div>
         </div>
       </div>
       {!isDragging && <BoutonInserer fiction={deplacable} onClick={onInserer} />}
@@ -416,7 +521,16 @@ function BoutonSupprimer({ texte, onConfirmer }: { texte: string; onConfirmer: (
   );
 }
 
-type ValeursEvenement = { title: string; description: string; date_label: string; color: string; date: ColonnesDate };
+type NouvelleImage = { cle: string; fichier: File; apercu: string };
+type BrouillonImages = { gardees: ImageEvenement[]; aRetirer: ImageEvenement[]; aAjouter: NouvelleImage[] };
+type ValeursEvenement = {
+  title: string;
+  description: string;
+  date_label: string;
+  color: string;
+  date: ColonnesDate;
+  images: BrouillonImages;
+};
 
 const PRECISIONS: [Precision | "none", string][] = [
   ["day", "Jour"],
@@ -430,6 +544,7 @@ function VoletEvenement({
   evenement,
   type,
   couleurTimeline,
+  imagesExistantes,
   onFermer,
   onEnregistrer,
   onSupprimer,
@@ -437,6 +552,7 @@ function VoletEvenement({
   evenement: Evenement | null;
   type: TypeTimeline;
   couleurTimeline: string;
+  imagesExistantes: ImageEvenement[];
   onFermer: () => void;
   onEnregistrer: (v: ValeursEvenement) => Promise<void>;
   onSupprimer?: () => Promise<void>;
@@ -450,6 +566,9 @@ function VoletEvenement({
   const [d, setD] = useState<SaisieDate>(() => versSaisie(evenement));
   const [erreurDate, setErreurDate] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+  // Brouillon des images : rien n'est envoyé ni effacé avant « Enregistrer ».
+  const [gardees, setGardees] = useState(imagesExistantes);
+  const [nouvelles, setNouvelles] = useState<NouvelleImage[]>([]);
   const colonnes = depuisSaisie(d);
   const apercuDate = "erreur" in colonnes ? null : texteDate(colonnes);
   const apercu = couleur(v.color, couleurTimeline);
@@ -466,7 +585,15 @@ function VoletEvenement({
             return;
           }
           setEnCours(true);
-          await onEnregistrer({ ...v, date: colonnes });
+          await onEnregistrer({
+            ...v,
+            date: colonnes,
+            images: {
+              gardees,
+              aRetirer: imagesExistantes.filter((i) => !gardees.some((g) => g.id === i.id)),
+              aAjouter: nouvelles,
+            },
+          });
           setEnCours(false);
         }}
       >
@@ -517,6 +644,14 @@ function VoletEvenement({
           />
         </label>
 
+        <ChampsImages
+          gardees={gardees}
+          nouvelles={nouvelles}
+          onRetirerGardee={(id) => setGardees((l) => l.filter((i) => i.id !== id))}
+          onRetirerNouvelle={(cle) => setNouvelles((l) => l.filter((n) => n.cle !== cle))}
+          onAjouter={(fichiers) => setNouvelles((l) => [...l, ...fichiers])}
+        />
+
         <div className="flex flex-col gap-1.5">
           <span className="text-sm text-slate-300">Couleur</span>
           <ChoixCouleur valeur={v.color} onChange={(color) => setV({ ...v, color })} avecDefaut />
@@ -528,7 +663,7 @@ function VoletEvenement({
             Annuler
           </button>
           <button type="submit" disabled={enCours} className="bouton-principal flex-1">
-            {enCours ? "Enregistrement…" : "Enregistrer"}
+            {enCours ? (nouvelles.length ? "Envoi des images…" : "Enregistrement…") : "Enregistrer"}
           </button>
         </div>
 
@@ -732,5 +867,139 @@ function ChampsDate({
         </>
       )}
     </fieldset>
+  );
+}
+
+// Photos d'un événement dans le volet : vignettes, retrait, ajout (plusieurs à la fois).
+function ChampsImages({
+  gardees,
+  nouvelles,
+  onRetirerGardee,
+  onRetirerNouvelle,
+  onAjouter,
+}: {
+  gardees: ImageEvenement[];
+  nouvelles: NouvelleImage[];
+  onRetirerGardee: (id: string) => void;
+  onRetirerNouvelle: (cle: string) => void;
+  onAjouter: (fichiers: NouvelleImage[]) => void;
+}) {
+  const total = gardees.length + nouvelles.length;
+  const place = MAX_IMAGES_PAR_EVENEMENT - total;
+
+  // Libère les aperçus locaux quand le volet se ferme.
+  const dernieres = useRef(nouvelles);
+  useEffect(() => {
+    dernieres.current = nouvelles;
+  }, [nouvelles]);
+  useEffect(() => () => dernieres.current.forEach((n) => URL.revokeObjectURL(n.apercu)), []);
+
+  const vignettes = [
+    ...gardees.map((i) => ({ cle: i.id, url: i.url, retirer: () => onRetirerGardee(i.id) })),
+    ...nouvelles.map((n) => ({ cle: n.cle, url: n.apercu, retirer: () => onRetirerNouvelle(n.cle) })),
+  ];
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm text-slate-300">
+        Images <span className="text-slate-500">({total}/{MAX_IMAGES_PAR_EVENEMENT})</span>
+      </span>
+      {vignettes.length > 0 && (
+        <ul className="grid grid-cols-3 gap-2">
+          {vignettes.map((vgn) => (
+            <li key={vgn.cle} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local ou lien temporaire */}
+              <img src={vgn.url} alt="" className="aspect-square w-full rounded-xl bg-slate-800 object-cover" />
+              <button
+                type="button"
+                onClick={vgn.retirer}
+                aria-label="Retirer cette image"
+                className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-black/75 text-sm"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {place > 0 && (
+        <label className="bouton-secondaire flex cursor-pointer items-center justify-center gap-2 py-2.5 text-sm">
+          <span aria-hidden>📷</span> Ajouter {total ? "d'autres images" : "des images"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            onChange={(e) => {
+              const fichiers = Array.from(e.target.files ?? [])
+                .filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
+                .slice(0, place)
+                .map((fichier) => ({ cle: crypto.randomUUID(), fichier, apercu: URL.createObjectURL(fichier) }));
+              onAjouter(fichiers);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
+      {(nouvelles.length > 0 || gardees.length < total) && (
+        <p className="text-xs text-slate-500">Les changements d&apos;images seront faits en touchant « Enregistrer ».</p>
+      )}
+    </div>
+  );
+}
+
+// Grand affichage des images d'un événement, avec précédente / suivante.
+function Visionneuse({ images, depart, onFermer }: { images: ImageEvenement[]; depart: number; onFermer: () => void }) {
+  const [index, setIndex] = useState(depart);
+  const image = images[index];
+
+  useEffect(() => {
+    function touche(e: KeyboardEvent) {
+      if (e.key === "Escape") onFermer();
+      if (e.key === "ArrowRight") setIndex((i) => Math.min(images.length - 1, i + 1));
+      if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
+    }
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [images.length, onFermer]);
+
+  if (!image) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-black/95" role="dialog" aria-modal aria-label="Images">
+      <div className="flex items-center justify-between px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <span className="text-sm text-slate-400">
+          {images.length > 1 ? `${index + 1} / ${images.length}` : ""}
+        </span>
+        <button type="button" onClick={onFermer} className="rounded-full bg-white/10 px-4 py-2 text-sm">
+          Fermer
+        </button>
+      </div>
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden px-2 pb-[env(safe-area-inset-bottom)]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- lien temporaire du stockage privé */}
+        <img src={image.url} alt="" className="max-h-full max-w-full object-contain" />
+        {images.length > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label="Image précédente"
+              disabled={index === 0}
+              onClick={() => setIndex(index - 1)}
+              className="absolute left-2 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-xl disabled:opacity-0"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              aria-label="Image suivante"
+              disabled={index === images.length - 1}
+              onClick={() => setIndex(index + 1)}
+              className="absolute right-2 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-xl disabled:opacity-0"
+            >
+              ›
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
