@@ -84,6 +84,12 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - En haut d'une sous-timeline : lien « ↖ Sous-timeline de Parent › Événement ».
 - Ma timeline : bascule **Graphique avant Liste**.
 
+## Événements reliés (2026-12-20)
+- Demande d'Athena : un même événement dans plusieurs timelines (ex. « Arrivée de Tapioca à la maison » rangé dans Tapioca, aussi visible dans Appartement Paris 13). Table `timeline_event_links` (`timeline_id`, `event_id`, `position` pour une histoire inventée), RLS : liens seulement entre MES timelines et MES événements ; lecture si la timeline est partagée (script `20261220170000_timeline_evenements_relies.sql`).
+- L'événement reste rangé dans sa timeline d'origine (`timeline_id`) : le modifier le modifie partout ; ses images restent dans le dossier de sa timeline d'origine. Supprimer l'événement d'origine le retire partout (cascade).
+- Frise : type `EvAff` (= événement + `lien`). Carte : « 🔗 Relié depuis « X » » ou « 🔗 aussi dans « Y » ». Appui long : « Relier à une autre timeline » (nouvelle timeline qui démarre avec l'événement, ou existante), « Voir dans « origine » », et pour un événement relié « Retirer de cette timeline » (supprime seulement le lien). Volet « Nouvel événement » : bouton « 🔗 Plutôt relier un événement qui existe déjà » (`VoletChoisirRelie`).
+- Les frises Ma vie / Autres et les compteurs d'événements ne tiennent pas compte des liens.
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).

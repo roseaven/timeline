@@ -72,7 +72,7 @@ export function dateAffichee(e: DateEvenement) {
 //   précise passe avant les dates plus précises de la même période ;
 //   les événements sans date à la fin, dans l'ordre manuel) ;
 // - fiction : ordre manuel uniquement.
-export function trier(evenements: Evenement[], type: TypeTimeline) {
+export function trier<T extends Evenement>(evenements: T[], type: TypeTimeline): T[] {
   return [...evenements].sort((a, b) => {
     if (type === "real") {
       if (a.year !== null && b.year === null) return -1;
