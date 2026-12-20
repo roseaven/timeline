@@ -69,6 +69,9 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - Clé secrète : `SUPABASE_SECRET_KEY` (variable Vercel, serveur uniquement, `src/lib/supabase/admin.ts`) ; chaque action admin vérifie `estAdmin()` avant de l'utiliser.
 - **Pas de suppression de compte** dans le backoffice : un compte supprimé disparaîtrait aussi de la Watchlist.
 
+## Bouton « Retour » (2026-12-20)
+- Demande d'Athena : un retour ramène **à l'écran d'où l'on vient**. `src/components/bouton-retour.tsx` fait `router.back()` s'il y a une page précédente dans l'appli (compteur `window.__pagesTimeline` tenu par la barre du bas, sur les changements de chemin), sinon va vers une adresse de secours. Création d'une timeline et suppression : redirection en **replace** pour ne pas laisser le formulaire / la timeline supprimée dans l'historique.
+
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.
 - Partage d'une timeline (lien public en lecture, ou collaboration).

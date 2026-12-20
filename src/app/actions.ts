@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { RedirectType, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export type EtatCreation = { erreur?: string };
@@ -19,5 +19,6 @@ export async function creerTimeline(_etat: EtatCreation, formData: FormData): Pr
     .single();
 
   if (error || !data) return { erreur: "La création a échoué. Réessaie dans un instant." };
-  redirect(`/t/${data.id}`);
+  // « replace » : le retour depuis la nouvelle timeline ramène là où on était avant le formulaire.
+  redirect(`/t/${data.id}`, RedirectType.replace);
 }

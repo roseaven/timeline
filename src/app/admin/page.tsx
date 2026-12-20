@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { BoutonRetour } from "@/components/bouton-retour";
 import { Suspense } from "react";
 import { createAdminClient, estAdmin } from "@/lib/supabase/admin";
 import { FormulaireInvitation } from "./formulaire";
@@ -9,9 +9,7 @@ export const metadata: Metadata = { title: "Backoffice · Timeline" };
 export default function Admin() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 py-6">
-      <Link href="/profil" className="text-sm text-slate-400">
-        ← Profil
-      </Link>
+      <BoutonRetour secours="/profil">Retour</BoutonRetour>
       <h1 className="text-xl font-semibold">🛠️ Backoffice</h1>
       <Suspense fallback={<p className="text-slate-400">Chargement…</p>}>
         <Contenu />

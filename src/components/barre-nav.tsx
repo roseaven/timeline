@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 
 // Menu fixe en bas de l'écran (pensé d'abord pour le téléphone).
 const ONGLETS = [
@@ -12,6 +13,13 @@ const ONGLETS = [
 
 export function BarreNav() {
   const chemin = usePathname();
+  // Compte les pages vues dans l'appli (sert au bouton « Retour »). Seul le chemin compte :
+  // le changement d'onglet « Inventées » remplace l'adresse sans créer de page d'historique.
+  useEffect(() => {
+    const w = window as { __pagesTimeline?: number };
+    w.__pagesTimeline = (w.__pagesTimeline ?? 0) + 1;
+  }, [chemin]);
+
   if (chemin.startsWith("/connexion") || chemin.startsWith("/auth")) return null;
 
   return (

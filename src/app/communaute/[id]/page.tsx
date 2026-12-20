@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BoutonRetour } from "@/components/bouton-retour";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { couleur } from "@/lib/couleurs";
@@ -6,9 +7,7 @@ import { couleur } from "@/lib/couleurs";
 export default function PageMembre({ params }: PageProps<"/communaute/[id]">) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 py-6">
-      <Link href="/communaute" className="text-sm text-slate-400">
-        ← Communauté
-      </Link>
+      <BoutonRetour secours="/communaute">Retour</BoutonRetour>
       <Suspense fallback={<p className="text-slate-400">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>

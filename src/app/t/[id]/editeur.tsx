@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { BoutonRetour } from "@/components/bouton-retour";
 import { COULEURS, couleur, type Couleur } from "@/lib/couleurs";
 import {
   DndContext,
@@ -239,7 +239,7 @@ export function Editeur({
       return false;
     }
     if (chemins.length) await supabase.storage.from(BUCKET_IMAGES).remove(chemins);
-    router.push("/");
+    router.replace("/"); // la timeline supprimée ne doit pas rester dans l'historique
     router.refresh();
     return true;
   }
@@ -247,9 +247,7 @@ export function Editeur({
   return (
     <>
       <header className="flex flex-col gap-3">
-        <Link href={lectureSeule ? `/communaute/${timeline.owner_id}` : "/"} className="text-sm text-slate-400">
-          {lectureSeule ? `← Timelines de ${nomAuteur}` : "← Mes timelines"}
-        </Link>
+        <BoutonRetour secours={lectureSeule ? `/communaute/${timeline.owner_id}` : "/"}>Retour</BoutonRetour>
         {lectureSeule ? (
           <div className="flex flex-col items-start gap-1">
             <h1 className="text-2xl font-semibold">{timeline.title}</h1>
