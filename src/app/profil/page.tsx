@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, monId } from "@/lib/supabase/server";
 import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
 import { seDeconnecter } from "../connexion/actions";
 import { choisirMaVie, enregistrerNom } from "./actions";
@@ -20,9 +20,10 @@ export default function PageProfil({ searchParams }: PageProps<"/profil">) {
 async function Contenu({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { erreur } = await searchParams;
   const supabase = await createClient();
+  const moi = await monId(supabase);
   const [{ data: profil }, { data: timelines }, { data: session }] = await Promise.all([
-    supabase.from("timeline_profiles").select("display_name, life_timeline_id").maybeSingle(),
-    supabase.from("timeline_timelines").select(CHAMPS_TIMELINE).eq("kind", "real").order("title"),
+    supabase.from("timeline_profiles").select("display_name, life_timeline_id").eq("user_id", moi).maybeSingle(),
+    supabase.from("timeline_timelines").select(CHAMPS_TIMELINE).eq("owner_id", moi).eq("kind", "real").order("title"),
     supabase.auth.getClaims(),
   ]);
   const vraies = (timelines ?? []) as Timeline[];

@@ -32,3 +32,11 @@ export async function createClient() {
     },
   );
 }
+
+// Identifiant du compte connecté (ou "" si personne).
+// Depuis la Communauté, la base laisse aussi lire les noms et les timelines PARTAGÉES
+// des autres : pour « mes » données, il faut donc toujours filtrer avec cet identifiant.
+export async function monId(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data } = await supabase.auth.getClaims();
+  return String(data?.claims?.sub ?? "");
+}

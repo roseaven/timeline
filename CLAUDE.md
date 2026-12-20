@@ -51,7 +51,12 @@ Créer des timelines de façon visuelle et facile à modifier, pour raconter dan
 - **Priorité au mobile.** Menu fixe en bas (`src/components/barre-nav.tsx`) : **Ma timeline** (`/`) · **Communauté** (`/communaute`) · **Profil** (`/profil`).
 - Ma timeline : bascule **Liste** (histoires vraies / inventées) ↔ **Graphique** (`/?vue=graphique`). Graphique = `src/app/vue-graphique.tsx` : « Ma vie » (ligne de vie + branches) et, en **glissant le doigt vers la gauche** (ou onglet « Inventées », `&frise=inventees`), la **fausse ligne de vie** (pointillés) d'où partent les histoires inventées, une après l'autre, longueur selon le nombre d'événements. Ordre = `timeline_timelines.fiction_position` (vide = date de création), modifiable par glisser-déposer dans le volet « ↕ Ordre » (script `20261220120000_timeline_ordre_inventees.sql`).
 - Composant générique `src/components/frise-branches.tsx` (ligne principale + branches + étiquettes collantes) ; données chargées par `src/lib/donnees-frise.ts`.
-- Profil : nom, choix de la timeline « Ma vie », déconnexion. Backoffice admin et Communauté : à venir.
+- Profil : nom, choix de la timeline « Ma vie », déconnexion. Backoffice admin : à venir.
+
+## v0.7 (2026-12-20) : Communauté
+- **Choix d'Athena** : les autres voient le **nom** (s'il est choisi dans Profil) et **seulement les timelines cochées « 👥 Partager avec la communauté »** (case dans le volet de la timeline), en **lecture seule**, avec événements et images. Colonne `timeline_timelines.shared` + politiques RLS de lecture (profils avec nom, timelines/événements/images partagés, fichiers du stockage dont le 2e dossier est une timeline partagée) : script `20261220130000_timeline_communaute.sql`.
+- ⚠️ Conséquence : une requête sans filtre peut maintenant renvoyer des lignes des autres. **Toujours filtrer « mes » données** avec `monId()` (`src/lib/supabase/server.ts`) : `.eq("owner_id", moi)` / `.eq("user_id", moi)`.
+- Pages : `/communaute` (liste des noms + nombre de timelines partagées), `/communaute/[id]` (ses timelines partagées). `/t/[id]` d'une autre personne = **lecture seule** (`lectureSeule` dans l'éditeur : pas de « + », pas de volet, pas de glisser).
 
 ## Idées pour la suite (NE PAS construire sans son accord)
 - Zoom / frise horizontale.

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, monId } from "@/lib/supabase/server";
 import { couleur } from "@/lib/couleurs";
 import { chargerFrise } from "@/lib/donnees-frise";
 import { CHAMPS_TIMELINE, type Timeline } from "@/lib/types";
@@ -35,12 +35,14 @@ async function Contenu({ searchParams }: { searchParams: Promise<Record<string, 
 
 async function Liste() {
   const supabase = await createClient();
+  const moi = await monId(supabase);
   const [{ data, error }, { data: profil }] = await Promise.all([
     supabase
       .from("timeline_timelines")
       .select(`${CHAMPS_TIMELINE}, timeline_events(count)`)
+      .eq("owner_id", moi)
       .order("updated_at", { ascending: false }),
-    supabase.from("timeline_profiles").select("life_timeline_id").maybeSingle(),
+    supabase.from("timeline_profiles").select("life_timeline_id").eq("user_id", moi).maybeSingle(),
   ]);
 
   if (error) {
@@ -87,6 +89,7 @@ async function Liste() {
                       {t.title}
                       {maVie && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-xs text-violet-200">Ma vie</span>}
                       {!maVie && t.attached_to_life && <span className="text-xs text-slate-500">⑂ rattachée</span>}
+                      {t.shared && <span className="text-xs text-slate-500">👥 partagée</span>}
                     </span>
                     <span className="text-sm text-slate-400">
                       {nb} événement{nb > 1 ? "s" : ""}

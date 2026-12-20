@@ -1,6 +1,6 @@
 // Charge (côté serveur) tout ce qu'il faut pour la vue graphique de « Ma timeline ».
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, monId } from "@/lib/supabase/server";
 import { dateAffichee } from "@/lib/dates";
 import { temps, type BrancheBrute } from "@/lib/vie";
 import { CHAMPS_TIMELINE, type Evenement, type Timeline } from "@/lib/types";
@@ -18,9 +18,10 @@ export type DonneesFrise = {
 
 export async function chargerFrise(): Promise<DonneesFrise> {
   const supabase = await createClient();
+  const moi = await monId(supabase);
   const [{ data: profil }, { data: lignes }] = await Promise.all([
-    supabase.from("timeline_profiles").select("life_timeline_id").maybeSingle(),
-    supabase.from("timeline_timelines").select(CHAMPS_TIMELINE).order("created_at"),
+    supabase.from("timeline_profiles").select("life_timeline_id").eq("user_id", moi).maybeSingle(),
+    supabase.from("timeline_timelines").select(CHAMPS_TIMELINE).eq("owner_id", moi).order("created_at"),
   ]);
   const toutes = (lignes ?? []) as Timeline[];
   const vie = toutes.find((t) => t.id === profil?.life_timeline_id) ?? null;

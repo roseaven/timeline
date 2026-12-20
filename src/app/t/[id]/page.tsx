@@ -48,8 +48,10 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
       ? supabase.from("timeline_event_images").select(CHAMPS_IMAGE).in("event_id", ids).order("position")
       : Promise.resolve({ data: [] as Omit<ImageEvenement, "url">[] }),
     supabase.auth.getClaims(),
-    supabase.from("timeline_profiles").select("life_timeline_id").maybeSingle(),
+    supabase.from("timeline_profiles").select("user_id, display_name, life_timeline_id").eq("user_id", timeline.owner_id).maybeSingle(),
   ]);
+  const moi = String(session?.claims?.sub ?? "");
+  const lectureSeule = timeline.owner_id !== moi;
   let images: ImageEvenement[] = [];
   if (lignesImages?.length) {
     const { data: liens } = await supabase.storage
@@ -64,8 +66,10 @@ async function Contenu({ params }: { params: Promise<{ id: string }> }) {
       timelineInitiale={timeline as Timeline}
       evenementsInitiaux={(evenements ?? []) as Evenement[]}
       imagesInitiales={images}
-      userId={String(session?.claims?.sub ?? "")}
+      userId={moi}
       estMaVie={profil?.life_timeline_id === id}
+      lectureSeule={lectureSeule}
+      nomAuteur={lectureSeule ? (profil?.display_name ?? "Quelqu'un") : null}
     />
   );
 }

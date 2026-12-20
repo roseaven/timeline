@@ -7,18 +7,20 @@ export type Precision = "day" | "month" | "year" | "century";
 
 export type Timeline = {
   id: string;
+  owner_id: string;
   title: string;
   description: string | null;
   kind: TypeTimeline;
   color: string;
   attached_to_life: boolean; // branche de « Ma vie »
+  shared: boolean; // visible (en lecture seule) dans la Communauté
   fiction_position: number | null; // ordre sur la frise des histoires inventées (vide = date de création)
   created_at: string;
   updated_at: string;
 };
 
 export const CHAMPS_TIMELINE =
-  "id, title, description, kind, color, attached_to_life, fiction_position, created_at, updated_at";
+  "id, owner_id, title, description, kind, color, attached_to_life, fiction_position, shared, created_at, updated_at";
 
 export type Evenement = {
   id: string;

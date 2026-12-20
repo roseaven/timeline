@@ -63,12 +63,16 @@ export function Editeur({
   imagesInitiales,
   userId,
   estMaVie,
+  lectureSeule,
+  nomAuteur,
 }: {
   timelineInitiale: Timeline;
   evenementsInitiaux: Evenement[];
   imagesInitiales: ImageEvenement[];
   userId: string;
   estMaVie: boolean;
+  lectureSeule: boolean; // timeline partagée par quelqu'un d'autre
+  nomAuteur: string | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -214,6 +218,7 @@ export function Editeur({
         color: valeurs.color,
         // Seule une histoire vraie peut devenir une branche de « Ma vie ».
         attached_to_life: valeurs.kind === "real" && !estMaVie && valeurs.attached_to_life,
+        shared: valeurs.shared,
       })
       .eq("id", timeline.id)
       .select(CHAMPS_TIMELINE)
@@ -242,18 +247,27 @@ export function Editeur({
   return (
     <>
       <header className="flex flex-col gap-3">
-        <Link href="/" className="text-sm text-slate-400">
-          ← Mes timelines
+        <Link href={lectureSeule ? `/communaute/${timeline.owner_id}` : "/"} className="text-sm text-slate-400">
+          {lectureSeule ? `← Timelines de ${nomAuteur}` : "← Mes timelines"}
         </Link>
-        <button type="button" onClick={() => setVolet({ type: "timeline" })} className="flex flex-col items-start gap-1 text-left">
-          <h1 className="text-2xl font-semibold">
-            {timeline.title} <span className="text-base text-slate-500">✎</span>
-          </h1>
-          {timeline.description && <p className="text-slate-400">{timeline.description}</p>}
-          <span className={`text-sm ${c.texte}`}>
-            {timeline.kind === "fiction" ? "Histoire inventée · ordre libre" : "Histoire vraie · rangée par date"}
-          </span>
-        </button>
+        {lectureSeule ? (
+          <div className="flex flex-col items-start gap-1">
+            <h1 className="text-2xl font-semibold">{timeline.title}</h1>
+            {timeline.description && <p className="text-slate-400">{timeline.description}</p>}
+            <span className="text-sm text-slate-400">👥 Partagée par {nomAuteur} · lecture seule</span>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setVolet({ type: "timeline" })} className="flex flex-col items-start gap-1 text-left">
+            <h1 className="text-2xl font-semibold">
+              {timeline.title} <span className="text-base text-slate-500">✎</span>
+            </h1>
+            {timeline.description && <p className="text-slate-400">{timeline.description}</p>}
+            <span className={`text-sm ${c.texte}`}>
+              {timeline.kind === "fiction" ? "Histoire inventée · ordre libre" : "Histoire vraie · rangée par date"}
+              {timeline.shared && " · 👥 partagée"}
+            </span>
+          </button>
+        )}
       </header>
 
       {erreur && (
@@ -262,7 +276,11 @@ export function Editeur({
         </p>
       )}
 
-      {tries.length === 0 ? (
+      {tries.length === 0 && lectureSeule ? (
+        <p className="rounded-2xl border border-dashed border-slate-700 px-4 py-10 text-center text-slate-400">
+          Cette timeline est encore vide.
+        </p>
+      ) : tries.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-slate-700 px-4 py-10 text-center text-slate-400">
           <p>Ta frise est vide. Ajoute le premier événement de l&apos;histoire.</p>
           <button
@@ -280,10 +298,12 @@ export function Editeur({
               {/* La ligne du temps */}
               <span aria-hidden className={`absolute bottom-0 left-[11px] top-0 w-0.5 ${c.point} opacity-40 md:left-1/2 md:-ml-px`} />
 
-              <BoutonInserer
-                fiction={timeline.kind === "fiction"}
-                onClick={() => setVolet({ type: "evenement", evenement: null, position: positionApres(-1) })}
-              />
+              {!lectureSeule && (
+                <BoutonInserer
+                  fiction={timeline.kind === "fiction"}
+                  onClick={() => setVolet({ type: "evenement", evenement: null, position: positionApres(-1) })}
+                />
+              )}
 
               {tries.map((e, i) => (
                 <ElementFrise
@@ -291,7 +311,8 @@ export function Editeur({
                   evenement={e}
                   gauche={i % 2 === 0}
                   couleurTimeline={timeline.color}
-                  deplacable={timeline.kind === "fiction" && tries.length > 1}
+                  deplacable={!lectureSeule && timeline.kind === "fiction" && tries.length > 1}
+                  modifiable={!lectureSeule}
                   images={imagesDe(e.id)}
                   onVoirImages={() => setVisionneuse({ images: imagesDe(e.id), index: 0 })}
                   onOuvrir={() => setVolet({ type: "evenement", evenement: e, position: e.position })}
@@ -354,6 +375,7 @@ function ElementFrise({
   gauche,
   couleurTimeline,
   deplacable,
+  modifiable,
   images,
   onVoirImages,
   onOuvrir,
@@ -363,6 +385,7 @@ function ElementFrise({
   gauche: boolean;
   couleurTimeline: string;
   deplacable: boolean;
+  modifiable: boolean;
   images: ImageEvenement[];
   onVoirImages: () => void;
   onOuvrir: () => void;
@@ -411,7 +434,7 @@ function ElementFrise({
             </button>
           )}
           <div className="flex items-start gap-2">
-          <button type="button" onClick={onOuvrir} className="flex flex-1 flex-col items-start gap-1 text-left">
+          <button type="button" onClick={onOuvrir} disabled={!modifiable} className="flex flex-1 flex-col items-start gap-1 text-left">
             {date && <span className={`text-sm font-medium ${ce.texte}`}>{date}</span>}
             <span className="font-semibold">{e.title}</span>
             {e.description && <span className="whitespace-pre-line text-sm text-slate-300">{e.description}</span>}
@@ -431,7 +454,8 @@ function ElementFrise({
           </div>
         </div>
       </div>
-      {!isDragging && <BoutonInserer fiction={deplacable} onClick={onInserer} />}
+      {!isDragging && modifiable && <BoutonInserer fiction={deplacable} onClick={onInserer} />}
+      {!modifiable && <div className="h-4" />}
     </li>
   );
 }
@@ -679,7 +703,7 @@ function VoletEvenement({
   );
 }
 
-type ValeursTimeline = Pick<Timeline, "title" | "description" | "kind" | "color" | "attached_to_life">;
+type ValeursTimeline = Pick<Timeline, "title" | "description" | "kind" | "color" | "attached_to_life" | "shared">;
 
 function VoletTimeline({
   timeline,
@@ -700,6 +724,7 @@ function VoletTimeline({
     kind: timeline.kind,
     color: timeline.color,
     attached_to_life: timeline.attached_to_life,
+    shared: timeline.shared,
   });
   const [enCours, setEnCours] = useState(false);
 
@@ -746,6 +771,21 @@ function VoletTimeline({
             ))}
           </div>
         </div>
+
+        <label className="flex items-start gap-3 rounded-xl border border-slate-700 p-3 has-[:checked]:border-violet-400">
+          <input
+            type="checkbox"
+            checked={v.shared}
+            onChange={(e) => setV({ ...v, shared: e.target.checked })}
+            className="mt-1 size-4 accent-violet-500"
+          />
+          <span>
+            <span className="font-medium">👥 Partager avec la communauté</span>
+            <span className="block text-sm text-slate-400">
+              Les autres utilisateurs pourront la lire (avec ses images), mais pas la modifier.
+            </span>
+          </span>
+        </label>
 
         {estMaVie ? (
           <p className="rounded-xl bg-violet-500/10 px-3 py-2 text-sm text-violet-200">
